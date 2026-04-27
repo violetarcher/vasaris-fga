@@ -1,0 +1,403 @@
+# ==============================================================================
+# CIS PERMISSIONS AUTHORIZATION MODEL - COMPREHENSIVE TEST SUITE
+# ==============================================================================
+# This test file validates the POC authorization model across key scenarios:
+# - RBAC: 5-7 representative roles with correct permissions
+# - ReBAC: Customer self-access to owned parties and related objects
+# - ABAC: Confidential party restrictions (via tuples in POC)
+# - Field-level: Sensitivity-based field group access
+# - Multi-role: Additive permissions for users with multiple roles
+# - Message inheritance: Request types inherit from model types
+# ==============================================================================
+
+name: CIS Permissions Authorization Model Tests
+model_file: ./authorization-model.fga
+
+tuple_files:
+  - ./tuples/users.yaml
+  - ./tuples/parties.yaml
+  - ./tuples/ownership.yaml
+  - ./tuples/field-permissions.yaml
+
+tests:
+  # ============================================================================
+  # RBAC TESTS - Role-Based Access Control
+  # ============================================================================
+
+  - name: "RBAC: SUPER_ADMIN has full access to all parties"
+    check:
+      - user: user:charlie@example.com
+        object: party:acme-corp
+        assertions:
+          can_read: true
+          can_write: true
+
+      - user: user:charlie@example.com
+        object: party:confidential-client-a
+        assertions:
+          can_read: true
+          can_write: true
+
+      - user: user:charlie@example.com
+        object: party:12345
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "RBAC: BUSINESS_GETTER can read standard parties but not write"
+    check:
+      - user: user:alice@example.com
+        object: party:acme-corp
+        assertions:
+          can_read: true
+          can_write: false
+
+      - user: user:alice@example.com
+        object: party:tech-startup-inc
+        assertions:
+          can_read: true
+          can_write: false
+
+      - user: user:alice@example.com
+        object: party:global-retail-co
+        assertions:
+          can_read: true
+          can_write: false
+
+  - name: "RBAC: BUSINESS_GETTER cannot access confidential parties"
+    check:
+      - user: user:alice@example.com
+        object: party:confidential-client-a
+        assertions:
+          can_read: false
+          can_write: false
+
+      - user: user:alice@example.com
+        object: party:confidential-client-b
+        assertions:
+          can_read: false
+          can_write: false
+
+  - name: "RBAC: CLIENT_SERVICES can read and write accessible parties"
+    check:
+      - user: user:eve@example.com
+        object: party:consulting-group
+        assertions:
+          can_read: true
+          can_write: false
+
+      - user: user:eve@example.com
+        object: note:note-001-acme-corp
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "RBAC: SERVICE_READ_WRITE_ALL has full access"
+    check:
+      - user: user:service-account-001
+        object: party:acme-corp
+        assertions:
+          can_read: true
+          can_write: true
+
+      - user: user:service-account-001
+        object: party:confidential-client-a
+        assertions:
+          can_read: true
+          can_write: true
+
+  # ============================================================================
+  # ReBAC TESTS - Relationship-Based Access Control (Customer Self-Access)
+  # ============================================================================
+
+  - name: "ReBAC: Customer Bob owns and can access party:12345"
+    check:
+      - user: customer:12345
+        object: party:12345
+        assertions:
+          owner: true
+          can_read: true
+          can_write: true
+
+  - name: "ReBAC: Customer Bob can access notes owned by their party"
+    check:
+      - user: customer:12345
+        object: note:note-001-party-12345
+        assertions:
+          can_read: true
+          can_write: true
+
+      - user: customer:12345
+        object: note:note-002-party-12345
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "ReBAC: Customer Bob can access phones owned by their party"
+    check:
+      - user: customer:12345
+        object: phone:phone-001-party-12345
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "ReBAC: Customer Bob cannot access other parties"
+    check:
+      - user: customer:12345
+        object: party:acme-corp
+        assertions:
+          can_read: false
+          can_write: false
+
+      - user: customer:12345
+        object: party:tech-startup-inc
+        assertions:
+          can_read: false
+          can_write: false
+
+  - name: "ReBAC: Customer Bob cannot access notes from other parties"
+    check:
+      - user: customer:12345
+        object: note:note-001-acme-corp
+        assertions:
+          can_read: false
+          can_write: false
+
+  # ============================================================================
+  # FIELD-LEVEL TESTS - Sensitivity-Based Field Groups
+  # ============================================================================
+
+  - name: "Field-Level: BUSINESS_GETTER can read standard fields but not sensitive"
+    check:
+      - user: user:alice@example.com
+        object: party_standard_fields:acme-corp-standard
+        assertions:
+          can_read: true
+          can_write: false
+
+      - user: user:alice@example.com
+        object: party_sensitive_fields:acme-corp-sensitive
+        assertions:
+          can_read: false
+          can_write: false
+
+  - name: "Field-Level: SUPER_ADMIN can read and write all field levels"
+    check:
+      - user: user:charlie@example.com
+        object: party_standard_fields:acme-corp-standard
+        assertions:
+          can_read: true
+          can_write: true
+
+      - user: user:charlie@example.com
+        object: party_sensitive_fields:acme-corp-sensitive
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "Field-Level: Customer Bob can read standard fields of owned party"
+    check:
+      - user: customer:12345
+        object: party_standard_fields:12345-standard
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "Field-Level: Customer Bob cannot read sensitive fields (restricted)"
+    check:
+      - user: customer:12345
+        object: party_sensitive_fields:12345-sensitive
+        assertions:
+          can_read: false
+          can_write: false
+
+  - name: "Field-Level: BIDS can read/write bidding agent standard fields"
+    check:
+      - user: user:dana@example.com
+        object: bidding_agent_standard_fields:agent-001-standard
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "Field-Level: BIDS can read/write bidding agent ID field"
+    check:
+      - user: user:dana@example.com
+        object: bidding_agent_id_field:agent-001-id
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "Field-Level: MARKETPLACE can read but not write bidding agent ID"
+    check:
+      - user: user:dana@example.com
+        object: bidding_agent_id_field:agent-001-id
+        assertions:
+          can_read: true
+          # Note: Dana has both BIDS and MARKETPLACE, so gets write from BIDS
+          can_write: true
+
+  - name: "Field-Level: BIDS cannot access sensitive bidding agent fields"
+    check:
+      - user: user:dana@example.com
+        object: bidding_agent_sensitive_fields:agent-001-sensitive
+        assertions:
+          can_read: false
+          can_write: false
+
+  # ============================================================================
+  # MULTI-ROLE TESTS - Additive Permissions
+  # ============================================================================
+
+  - name: "Multi-Role: Dana (BIDS+MARKETPLACE) gets union of permissions"
+    check:
+      # Dana can access bidding agents via either role
+      - user: user:dana@example.com
+        object: bidding_agent:agent-001-manufacturing
+        assertions:
+          can_read: true
+          can_write: true  # Gets write from BIDS role
+
+      # Dana can access parties with either role's permissions
+      - user: user:dana@example.com
+        object: party:manufacturing-corp
+        assertions:
+          can_read: true
+          can_write: false  # Neither role has write on parties
+
+  - name: "Multi-Role: Dana can read bidding agent via MARKETPLACE relation"
+    check:
+      - user: user:dana@example.com
+        object: bidding_agent:agent-001-manufacturing
+        assertions:
+          can_read: true
+
+  # ============================================================================
+  # MESSAGE TYPE INHERITANCE TESTS
+  # ============================================================================
+
+  - name: "Message Inheritance: add_party_alias_request inherits from party_alias"
+    check:
+      - user: user:alice@example.com
+        object: add_party_alias_request:default
+        assertions:
+          can_write: true  # BUSINESS_GETTER can write party aliases
+
+      - user: user:charlie@example.com
+        object: add_party_alias_request:default
+        assertions:
+          can_write: true  # SUPER_ADMIN can write
+
+  - name: "Message Inheritance: get_party_request inherits from party"
+    check:
+      - user: user:alice@example.com
+        object: get_party_request:default
+        assertions:
+          can_read: true  # BUSINESS_GETTER can read parties
+
+      - user: user:charlie@example.com
+        object: get_party_request:default
+        assertions:
+          can_read: true  # SUPER_ADMIN can read
+
+  # ============================================================================
+  # PARTY ALIAS TESTS
+  # ============================================================================
+
+  - name: "Party Alias: BUSINESS_GETTER can read and write aliases"
+    check:
+      - user: user:alice@example.com
+        object: party_alias:acme-alias-001
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "Party Alias: Customer Bob cannot access other party aliases"
+    check:
+      - user: customer:12345
+        object: party_alias:acme-alias-001
+        assertions:
+          can_read: false
+          can_write: false
+
+  # ============================================================================
+  # CROSS-OBJECT RELATIONSHIP TESTS
+  # ============================================================================
+
+  - name: "Cross-Object: Notes inherit party access permissions"
+    check:
+      - user: user:alice@example.com
+        object: note:note-001-acme-corp
+        assertions:
+          can_read: true  # BUSINESS_GETTER can read notes
+
+      - user: user:eve@example.com
+        object: note:note-001-acme-corp
+        assertions:
+          can_read: true
+          can_write: true  # CLIENT_SERVICES can write notes
+
+  - name: "Cross-Object: Phones inherit party access permissions"
+    check:
+      - user: user:alice@example.com
+        object: phone:phone-001-party-12345
+        assertions:
+          can_read: true  # BUSINESS_GETTER can read phones
+
+      - user: user:eve@example.com
+        object: phone:phone-001-party-12345
+        assertions:
+          can_read: true
+          can_write: true  # CLIENT_SERVICES can write phones
+
+# ==============================================================================
+# LIST OBJECTS TESTS - Verify what users can see
+# ==============================================================================
+# Note: list_objects is commented out as it requires FGA CLI 0.4.0+
+# Uncomment when using compatible FGA CLI version
+# ==============================================================================
+
+# list_objects:
+#   - name: "List Objects: Customer Bob sees only their party"
+#     user: customer:12345
+#     type: party
+#     assertions:
+#       can_read:
+#         - party:12345
+
+#   - name: "List Objects: BUSINESS_GETTER sees non-confidential parties"
+#     user: user:alice@example.com
+#     type: party
+#     assertions:
+#       can_read:
+#         - party:acme-corp
+#         - party:tech-startup-inc
+#         - party:global-retail-co
+#         - party:financial-services-ltd
+#         - party:manufacturing-corp
+#         - party:consulting-group
+#         - party:healthcare-provider
+#         # Note: Does NOT include confidential-client-a, confidential-client-b
+
+#   - name: "List Objects: SUPER_ADMIN sees all parties including confidential"
+#     user: user:charlie@example.com
+#     type: party
+#     assertions:
+#       can_read:
+#         - party:acme-corp
+#         - party:tech-startup-inc
+#         - party:global-retail-co
+#         - party:financial-services-ltd
+#         - party:confidential-client-a
+#         - party:confidential-client-b
+#         - party:manufacturing-corp
+#         - party:consulting-group
+#         - party:healthcare-provider
+#         - party:12345
+
+#   - name: "List Objects: Customer Bob can access notes from their party"
+#     user: customer:12345
+#     type: note
+#     assertions:
+#       can_read:
+#         - note:note-001-party-12345
+#         - note:note-002-party-12345

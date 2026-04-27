@@ -1,0 +1,186 @@
+model
+  schema 1.1
+
+# ==============================================================================
+# CIS PERMISSIONS AUTHORIZATION MODEL - POC
+# ==============================================================================
+# This model demonstrates the CIS (Client Information Service) permissions system
+# combining RBAC (41+ roles), ReBAC (customer self-access), ABAC (confidential/
+# joint/managed attributes), and field-level permissions.
+#
+# POC Scope: 6 representative roles covering key authorization scenarios
+#   - super_admin: Full access (Vasari's Admin users)
+#   - business_getter: Read access (Client Canvas users)
+#   - bids: Bidding agent management (Vasari's Admin users)
+#   - marketplace: Marketplace operations (Vasari's Admin users)
+#   - client_services: Customer support (Client Canvas users)
+#   - service_read_write_all: Service accounts (system)
+#
+# Field Strategy: Sensitivity-based grouping (public, standard, sensitive)
+# Actions: CIS r (read) and rw (read+write) mapped to can_read/can_write
+# Pattern: can_write implies can_read (aligns with "write without read not expressible")
+#
+# Identity: Users are either employees (internal) or customers (external)
+#   - Employees identified by employee relationship (no domain needed)
+#   - Customers identified by customer relationship (no domain needed)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# SUBJECT TYPES - Core identity types
+# ------------------------------------------------------------------------------
+
+type user
+  relations
+    define member: [role]
+
+type role
+  relations
+    define assignee: [user]
+
+type employee
+  relations
+    define user: [user]
+
+type customer
+  relations
+    define user: [user]
+    define party: [party]
+
+# ------------------------------------------------------------------------------
+# DOMAIN OBJECT TYPES - Core business entities
+# ------------------------------------------------------------------------------
+
+type party
+  relations
+    # RBAC - Role-based access relations for POC roles
+    define super_admin: [role#assignee]
+    define business_getter: [role#assignee]
+    define bids: [role#assignee]
+    define marketplace: [role#assignee]
+    define client_services: [role#assignee]
+    define service_read_write_all: [role#assignee]
+
+    # ReBAC - Ownership and relationship-based access
+    define owner: [customer]
+
+    # ABAC - Attribute-based access control for confidential parties
+    # Confidential parties require explicit user grants
+    define confidential_reader: [user]
+
+    # Field-level access - Relations to field groups
+    define public_fields: [party_public_fields]
+    define standard_fields: [party_standard_fields]
+    define sensitive_fields: [party_sensitive_fields]
+
+    # Computed permissions (can_write implies can_read)
+    define can_write: super_admin or service_read_write_all or owner
+    # RBAC for non-confidential + ABAC for confidential (must have explicit grant)
+    define can_read: business_getter or bids or marketplace or client_services or can_write or confidential_reader
+
+type party_alias
+  relations
+    # Parent party relation - party aliases belong to parties
+    define party: [party]
+
+    # Computed permissions - inherit entirely from parent party
+    define can_write: can_write from party
+    define can_read: can_read from party
+
+type note
+  relations
+    # Parent party relation - notes belong to parties
+    define party: [party]
+
+    # Computed permissions - inherit entirely from parent party
+    # can_write inherits from party, plus client_services can write notes
+    define can_write: can_write from party or client_services from party
+    define can_read: can_read from party
+
+type bidding_agent
+  relations
+    # Parent party relation - bidding agents belong to parties
+    define party: [party]
+
+    # Computed permissions - inherit from party with special role access
+    # RBAC: bids can write, marketplace can read
+    define can_write: can_write from party or bids from party
+    define can_read: can_read from party or marketplace from party or bids from party
+
+type phone
+  relations
+    # Parent party relation - phones belong to parties
+    define party: [party]
+
+    # Computed permissions - inherit entirely from parent party
+    # can_write inherits from party, plus client_services can write phones
+    define can_write: can_write from party or client_services from party
+    define can_read: can_read from party
+
+# ------------------------------------------------------------------------------
+# FIELD GROUP TYPES - Sensitivity-based field access control
+# ------------------------------------------------------------------------------
+
+# Party field groups
+type party_public_fields
+  relations
+    define parent: [party]
+    # Public fields are readable by anyone who can read the party
+    define can_read: can_read from parent
+
+type party_standard_fields
+  relations
+    define parent: [party]
+    define super_admin: [role#assignee]
+    define business_getter: [role#assignee]
+    define service_read_write_all: [role#assignee]
+
+    # can_write implies can_read
+    define can_write: super_admin or service_read_write_all or owner from parent
+    define can_read: business_getter or can_write
+
+type party_sensitive_fields
+  relations
+    define parent: [party]
+    define super_admin: [role#assignee]
+    define service_read_write_all: [role#assignee]
+
+    # Only super admins and service accounts can access sensitive fields
+    # can_write implies can_read
+    define can_write: super_admin or service_read_write_all
+    define can_read: can_write
+
+
+# ------------------------------------------------------------------------------
+# MESSAGE TYPE INHERITANCE - Request/Response types inherit from model types
+# ------------------------------------------------------------------------------
+
+type add_party_alias_request
+  relations
+    # Derives permissions from the party_alias model type
+    define derives_from: [party_alias]
+
+    # Inherit write permission from the model type (can_write implies can_read)
+    define can_write: can_write from derives_from
+    define can_read: can_write
+
+type get_party_request
+  relations
+    # Derives permissions from the party model type
+    define derives_from: [party]
+
+    # Inherit read permission from the model type
+    define can_read: can_read from derives_from
+
+# ------------------------------------------------------------------------------
+# ABAC CONDITIONS (for future enhancement)
+# ------------------------------------------------------------------------------
+# Note: OpenFGA supports conditional relationships using CEL expressions
+# These would be added in a future iteration to handle:
+# - condition is_confidential(confidential: bool) { confidential == false }
+# - condition is_on_team(user_team_id: string, party_team_id: string)
+#   { user_team_id == party_team_id }
+# - condition is_joint_owner(user_id: string, owner_ids: list<string>)
+#   { user_id in owner_ids }
+#
+# For POC, ABAC rules are handled via explicit tuple assignments
+# ------------------------------------------------------------------------------

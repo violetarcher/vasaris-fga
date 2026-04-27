@@ -1,0 +1,419 @@
+# ==============================================================================
+# COMPLETE DEMO DATA - All Tuples for Demo Application
+# ==============================================================================
+# This file contains all tuples needed to run the demo application.
+# Load with: fga tuple write --store-id $FGA_STORE_ID --file demo-tuples.yaml
+# ==============================================================================
+
+# -----------------------------------------------------------------------------
+# USER ROLE ASSIGNMENTS
+# -----------------------------------------------------------------------------
+
+- user: user:alice@example.com
+  relation: assignee
+  object: role:BUSINESS_GETTER
+
+- user: user:bob@example.com
+  relation: assignee
+  object: role:CUSTOMER
+
+- user: user:bob@example.com
+  relation: user
+  object: customer:12345
+
+- user: user:charlie@example.com
+  relation: assignee
+  object: role:SUPER_ADMIN
+
+- user: user:dana@example.com
+  relation: assignee
+  object: role:BIDS
+
+- user: user:dana@example.com
+  relation: assignee
+  object: role:MARKETPLACE
+
+- user: user:eve@example.com
+  relation: assignee
+  object: role:CLIENT_SERVICES
+
+- user: user:service-account-001
+  relation: assignee
+  object: role:SERVICE_READ_WRITE_ALL
+
+# -----------------------------------------------------------------------------
+# PARTY PERMISSIONS (Object-Level)
+# -----------------------------------------------------------------------------
+
+# ACME Corp
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:acme-corp
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:acme-corp
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:acme-corp
+
+# Tech Startup Inc
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:tech-startup-inc
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:tech-startup-inc
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:tech-startup-inc
+
+# Global Retail Co
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:global-retail-co
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:global-retail-co
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:global-retail-co
+
+# Financial Services Ltd
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:financial-services-ltd
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:financial-services-ltd
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:financial-services-ltd
+
+# Confidential Client A (SUPER_ADMIN only)
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:confidential-client-a
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:confidential-client-a
+
+# Confidential Client B (SUPER_ADMIN only)
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:confidential-client-b
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:confidential-client-b
+
+# Manufacturing Corp (with bidding agents)
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:manufacturing-corp
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:manufacturing-corp
+- user: role:BIDS#assignee
+  relation: bids
+  object: party:manufacturing-corp
+- user: role:MARKETPLACE#assignee
+  relation: marketplace
+  object: party:manufacturing-corp
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:manufacturing-corp
+
+# Consulting Group
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:consulting-group
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:consulting-group
+- user: role:CLIENT_SERVICES#assignee
+  relation: client_services
+  object: party:consulting-group
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:consulting-group
+
+# Healthcare Provider
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party:healthcare-provider
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:healthcare-provider
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:healthcare-provider
+
+# Party 12345 (Bob's party - customer-owned)
+- user: customer:12345
+  relation: owner
+  object: party:12345
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party:12345
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party:12345
+
+# -----------------------------------------------------------------------------
+# FIELD-LEVEL PERMISSIONS
+# -----------------------------------------------------------------------------
+
+# ACME Corp field groups
+- user: party:acme-corp
+  relation: parent
+  object: party_public_fields:acme-corp-public
+- user: party:acme-corp
+  relation: parent
+  object: party_standard_fields:acme-corp-standard
+- user: party:acme-corp
+  relation: parent
+  object: party_sensitive_fields:acme-corp-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:acme-corp-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:acme-corp-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:acme-corp-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:acme-corp-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:acme-corp-sensitive
+
+# Tech Startup Inc field groups
+- user: party:tech-startup-inc
+  relation: parent
+  object: party_public_fields:tech-startup-inc-public
+- user: party:tech-startup-inc
+  relation: parent
+  object: party_standard_fields:tech-startup-inc-standard
+- user: party:tech-startup-inc
+  relation: parent
+  object: party_sensitive_fields:tech-startup-inc-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:tech-startup-inc-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:tech-startup-inc-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:tech-startup-inc-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:tech-startup-inc-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:tech-startup-inc-sensitive
+
+# Global Retail Co field groups
+- user: party:global-retail-co
+  relation: parent
+  object: party_public_fields:global-retail-co-public
+- user: party:global-retail-co
+  relation: parent
+  object: party_standard_fields:global-retail-co-standard
+- user: party:global-retail-co
+  relation: parent
+  object: party_sensitive_fields:global-retail-co-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:global-retail-co-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:global-retail-co-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:global-retail-co-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:global-retail-co-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:global-retail-co-sensitive
+
+# Financial Services Ltd field groups
+- user: party:financial-services-ltd
+  relation: parent
+  object: party_public_fields:financial-services-ltd-public
+- user: party:financial-services-ltd
+  relation: parent
+  object: party_standard_fields:financial-services-ltd-standard
+- user: party:financial-services-ltd
+  relation: parent
+  object: party_sensitive_fields:financial-services-ltd-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:financial-services-ltd-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:financial-services-ltd-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:financial-services-ltd-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:financial-services-ltd-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:financial-services-ltd-sensitive
+
+# Manufacturing Corp field groups
+- user: party:manufacturing-corp
+  relation: parent
+  object: party_public_fields:manufacturing-corp-public
+- user: party:manufacturing-corp
+  relation: parent
+  object: party_standard_fields:manufacturing-corp-standard
+- user: party:manufacturing-corp
+  relation: parent
+  object: party_sensitive_fields:manufacturing-corp-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:manufacturing-corp-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:manufacturing-corp-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:manufacturing-corp-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:manufacturing-corp-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:manufacturing-corp-sensitive
+
+# Consulting Group field groups
+- user: party:consulting-group
+  relation: parent
+  object: party_public_fields:consulting-group-public
+- user: party:consulting-group
+  relation: parent
+  object: party_standard_fields:consulting-group-standard
+- user: party:consulting-group
+  relation: parent
+  object: party_sensitive_fields:consulting-group-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:consulting-group-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:consulting-group-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:consulting-group-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:consulting-group-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:consulting-group-sensitive
+
+# Healthcare Provider field groups
+- user: party:healthcare-provider
+  relation: parent
+  object: party_public_fields:healthcare-provider-public
+- user: party:healthcare-provider
+  relation: parent
+  object: party_standard_fields:healthcare-provider-standard
+- user: party:healthcare-provider
+  relation: parent
+  object: party_sensitive_fields:healthcare-provider-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:healthcare-provider-standard
+- user: role:BUSINESS_GETTER#assignee
+  relation: business_getter
+  object: party_standard_fields:healthcare-provider-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:healthcare-provider-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:healthcare-provider-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:healthcare-provider-sensitive
+
+# Party 12345 (Bob's party) field groups
+- user: party:12345
+  relation: parent
+  object: party_public_fields:12345-public
+- user: party:12345
+  relation: parent
+  object: party_standard_fields:12345-standard
+- user: party:12345
+  relation: parent
+  object: party_sensitive_fields:12345-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:12345-standard
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_standard_fields:12345-standard
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:12345-sensitive
+- user: role:SERVICE_READ_WRITE_ALL#assignee
+  relation: service_read_write_all
+  object: party_sensitive_fields:12345-sensitive
+
+# Confidential parties field groups (minimal - SUPER_ADMIN only)
+- user: party:confidential-client-a
+  relation: parent
+  object: party_public_fields:confidential-client-a-public
+- user: party:confidential-client-a
+  relation: parent
+  object: party_standard_fields:confidential-client-a-standard
+- user: party:confidential-client-a
+  relation: parent
+  object: party_sensitive_fields:confidential-client-a-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:confidential-client-a-standard
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:confidential-client-a-sensitive
+
+- user: party:confidential-client-b
+  relation: parent
+  object: party_public_fields:confidential-client-b-public
+- user: party:confidential-client-b
+  relation: parent
+  object: party_standard_fields:confidential-client-b-standard
+- user: party:confidential-client-b
+  relation: parent
+  object: party_sensitive_fields:confidential-client-b-sensitive
+
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_standard_fields:confidential-client-b-standard
+- user: role:SUPER_ADMIN#assignee
+  relation: super_admin
+  object: party_sensitive_fields:confidential-client-b-sensitive

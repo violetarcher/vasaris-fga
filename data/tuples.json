@@ -1,0 +1,396 @@
+{
+  "tuples": [
+    {
+      "key": {
+        "object": "role:business_getter",
+        "relation": "assignee",
+        "user": "user:alice"
+      }
+    },
+    {
+      "key": {
+        "object": "employee:alice",
+        "relation": "user",
+        "user": "user:alice"
+      }
+    },
+    {
+      "key": {
+        "object": "role:customer",
+        "relation": "assignee",
+        "user": "user:bob"
+      }
+    },
+    {
+      "key": {
+        "object": "customer:12345",
+        "relation": "user",
+        "user": "user:bob"
+      }
+    },
+    {
+      "key": {
+        "object": "role:super_admin",
+        "relation": "assignee",
+        "user": "user:charlie"
+      }
+    },
+    {
+      "key": {
+        "object": "employee:charlie",
+        "relation": "user",
+        "user": "user:charlie"
+      }
+    },
+    {
+      "key": {
+        "object": "role:bids",
+        "relation": "assignee",
+        "user": "user:dana"
+      }
+    },
+    {
+      "key": {
+        "object": "role:marketplace",
+        "relation": "assignee",
+        "user": "user:dana"
+      }
+    },
+    {
+      "key": {
+        "object": "employee:dana",
+        "relation": "user",
+        "user": "user:dana"
+      }
+    },
+    {
+      "key": {
+        "object": "role:client_services",
+        "relation": "assignee",
+        "user": "user:eve"
+      }
+    },
+    {
+      "key": {
+        "object": "employee:eve",
+        "relation": "user",
+        "user": "user:eve"
+      }
+    },
+    {
+      "key": {
+        "object": "role:service_read_write_all",
+        "relation": "assignee",
+        "user": "user:service-account-001"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "business_getter",
+        "user": "role:business_getter#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "bids",
+        "user": "role:bids#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "marketplace",
+        "user": "role:marketplace#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "client_services",
+        "user": "role:client_services#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:acme-corp",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "business_getter",
+        "user": "role:business_getter#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "bids",
+        "user": "role:bids#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "marketplace",
+        "user": "role:marketplace#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "client_services",
+        "user": "role:client_services#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:tech-startup-inc",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:confidential-client-a",
+        "relation": "confidential_reader",
+        "user": "user:charlie"
+      }
+    },
+    {
+      "key": {
+        "object": "party:confidential-client-a",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:confidential-client-a",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "owner",
+        "user": "customer:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "bids",
+        "user": "role:bids#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "marketplace",
+        "user": "role:marketplace#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "client_services",
+        "user": "role:client_services#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party:12345",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "note:note-001-party-12345",
+        "relation": "party",
+        "user": "party:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "note:note-002-acme-corp",
+        "relation": "party",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "bidding_agent:ba-001-acme-corp",
+        "relation": "party",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "phone:phone-001-acme-corp",
+        "relation": "party",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "phone:phone-002-party-12345",
+        "relation": "party",
+        "user": "party:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "party_public_fields:acme-corp-public",
+        "relation": "parent",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:acme-corp-standard",
+        "relation": "parent",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:acme-corp-sensitive",
+        "relation": "parent",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:acme-corp-standard",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:acme-corp-standard",
+        "relation": "business_getter",
+        "user": "role:business_getter#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:acme-corp-standard",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:acme-corp-sensitive",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:acme-corp-sensitive",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_public_fields:12345-public",
+        "relation": "parent",
+        "user": "party:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:12345-standard",
+        "relation": "parent",
+        "user": "party:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:12345-sensitive",
+        "relation": "parent",
+        "user": "party:12345"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:12345-standard",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_standard_fields:12345-standard",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:12345-sensitive",
+        "relation": "super_admin",
+        "user": "role:super_admin#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_sensitive_fields:12345-sensitive",
+        "relation": "service_read_write_all",
+        "user": "role:service_read_write_all#assignee"
+      }
+    },
+    {
+      "key": {
+        "object": "party_alias:acme-corp-alias",
+        "relation": "party",
+        "user": "party:acme-corp"
+      }
+    },
+    {
+      "key": {
+        "object": "add_party_alias_request:acme-corp-alias-req",
+        "relation": "derives_from",
+        "user": "party_alias:acme-corp-alias"
+      }
+    },
+    {
+      "key": {
+        "object": "get_party_request:acme-corp-req",
+        "relation": "derives_from",
+        "user": "party:acme-corp"
+      }
+    }
+  ]
+}

@@ -30,8 +30,6 @@ model
 # ------------------------------------------------------------------------------
 
 type user
-  relations
-    define member: [role]
 
 type role
   relations

@@ -33,7 +33,7 @@ type user
 
 type role
   relations
-    define assignee: [user]
+    define member: [user]
 
 type employee
   relations
@@ -51,12 +51,12 @@ type customer
 type party
   relations
     # RBAC - Role-based access relations for POC roles
-    define super_admin: [role#assignee]
-    define business_getter: [role#assignee]
-    define bids: [role#assignee]
-    define marketplace: [role#assignee]
-    define client_services: [role#assignee]
-    define service_read_write_all: [role#assignee]
+    define super_admin: [role#member]
+    define business_getter: [role#member]
+    define bids: [role#member]
+    define marketplace: [role#member]
+    define client_services: [role#member]
+    define service_read_write_all: [role#member]
 
     # ReBAC - Ownership and relationship-based access
     define owner: [customer]
@@ -128,9 +128,9 @@ type party_public_fields
 type party_standard_fields
   relations
     define parent: [party]
-    define super_admin: [role#assignee]
-    define business_getter: [role#assignee]
-    define service_read_write_all: [role#assignee]
+    define super_admin: [role#member]
+    define business_getter: [role#member]
+    define service_read_write_all: [role#member]
 
     # can_write implies can_read
     define can_write: super_admin or service_read_write_all or owner from parent
@@ -139,8 +139,8 @@ type party_standard_fields
 type party_sensitive_fields
   relations
     define parent: [party]
-    define super_admin: [role#assignee]
-    define service_read_write_all: [role#assignee]
+    define super_admin: [role#member]
+    define service_read_write_all: [role#member]
 
     # Only super admins and service accounts can access sensitive fields
     # can_write implies can_read

@@ -1,7 +1,6 @@
 name: CIS Permissions POC - Full Test Suite
 model_file: ../authorization-model.fga
 tuples:
-  # User role assignments
   - user: user:alice
     relation: assignee
     object: role:business_getter
@@ -38,8 +37,6 @@ tuples:
   - user: user:service-account-001
     relation: assignee
     object: role:service_read_write_all
-
-  # Party permissions - ACME Corp
   - user: role:business_getter#assignee
     relation: business_getter
     object: party:acme-corp
@@ -58,8 +55,6 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party:acme-corp
-
-  # Party permissions - Tech Startup Inc
   - user: role:business_getter#assignee
     relation: business_getter
     object: party:tech-startup-inc
@@ -78,8 +73,6 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party:tech-startup-inc
-
-  # Party permissions - Confidential Client A (ABAC: explicit grants only)
   - user: user:charlie
     relation: confidential_reader
     object: party:confidential-client-a
@@ -89,8 +82,6 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party:confidential-client-a
-
-  # Customer ownership - Bob owns party:12345
   - user: customer:12345
     relation: owner
     object: party:12345
@@ -109,29 +100,21 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party:12345
-
-  # Notes - belong to parties (inherit permissions from parent)
   - user: party:12345
     relation: party
     object: note:note-001-party-12345
   - user: party:acme-corp
     relation: party
     object: note:note-002-acme-corp
-
-  # Bidding agents - belong to parties (inherit permissions from parent)
   - user: party:acme-corp
     relation: party
     object: bidding_agent:ba-001-acme-corp
-
-  # Phones - belong to parties (inherit permissions from parent)
   - user: party:acme-corp
     relation: party
     object: phone:phone-001-acme-corp
   - user: party:12345
     relation: party
     object: phone:phone-002-party-12345
-
-  # Field permissions - ACME Corp
   - user: party:acme-corp
     relation: parent
     object: party_public_fields:acme-corp-public
@@ -156,8 +139,6 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party_sensitive_fields:acme-corp-sensitive
-
-  # Field permissions - Party 12345
   - user: party:12345
     relation: parent
     object: party_public_fields:12345-public
@@ -179,13 +160,9 @@ tuples:
   - user: role:service_read_write_all#assignee
     relation: service_read_write_all
     object: party_sensitive_fields:12345-sensitive
-
-  # Party aliases - belong to parties (inherit permissions from parent)
   - user: party:acme-corp
     relation: party
     object: party_alias:acme-corp-alias
-
-  # Message type inheritance - messages derive permissions from model types
   - user: party_alias:acme-corp-alias
     relation: derives_from
     object: add_party_alias_request:acme-corp-alias-req

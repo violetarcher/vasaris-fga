@@ -1,86 +1,105 @@
 /**
  * Party Detail Page
  * Shows party details with field-level visibility based on permissions
+ * Enhanced with ABAC context toggle
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/router';
-import { PERSONAS, SAMPLE_PARTIES, PARTY_FIELD_GROUPS, check } from '../../lib/fga-client';
+import { PERSONAS, SAMPLE_PARTIES, PARTY_FIELD_GROUPS } from '../../lib/fga-client';
+import { checkPermission, getCheckExplanation } from '../../lib/fga-api';
+import type { FGALog } from '../../types/fga';
 import PermissionIndicator from '../../components/PermissionIndicator';
-import FGADebugPanel, { FGALog } from '../../components/FGADebugPanel';
+import FGADebugPanel from '../../components/FGADebugPanel';
+import ABACContextToggle from '../../components/ABACContextToggle';
 
 export default function PartyDetail() {
   const router = useRouter();
-  const { id: partyId, persona: personaId } = router.query;
+  const { id: partyId, persona: personaId, restricted } = router.query;
   const persona = personaId ? PERSONAS[personaId as string] : PERSONAS.alice;
   const party = SAMPLE_PARTIES.find((p) => p.id === partyId);
 
   const [fieldPermissions, setFieldPermissions] = useState<Record<string, { read: boolean; write: boolean }>>({});
   const [loading, setLoading] = useState(true);
   const [fgaLogs, setFgaLogs] = useState<FGALog[]>([]);
+  const [isRestricted, setIsRestricted] = useState(false);
 
+  // Initialize isRestricted from URL query or party's confidential status
   useEffect(() => {
+    if (restricted === 'true' || party?.confidential) {
+      setIsRestricted(true);
+    }
+  }, [restricted, party?.confidential]);
+
+  const checkFieldPermissions = useCallback(async () => {
     if (!persona || !partyId) return;
 
-    const checkFieldPermissions = async () => {
-      setLoading(true);
-      const permissions: Record<string, { read: boolean; write: boolean }> = {};
+    setLoading(true);
+    setFgaLogs([]);
+    const permissions: Record<string, { read: boolean; write: boolean }> = {};
 
-      // Check access to each field group
-      for (const group of PARTY_FIELD_GROUPS) {
-        const objectId = `party_${group.sensitivity}_fields:${partyId}-${group.sensitivity}`;
+    // Check access to each field group
+    for (const group of PARTY_FIELD_GROUPS) {
+      // Object naming matches store.fga.yaml: party_standard_fields:acme-corp, etc.
+      const objectId = `party_${group.sensitivity}_fields:${partyId}`;
 
-        const readResponse = await check({
-          user: persona.userId,
-          relation: 'can_read',
-          object: objectId,
-        });
+      const readRequest = {
+        user: persona.userId,
+        relation: 'can_read',
+        object: objectId,
+        context: { is_restricted: isRestricted },
+      };
 
-        const writeResponse = await check({
-          user: persona.userId,
-          relation: 'can_write',
-          object: objectId,
-        });
+      const writeRequest = {
+        user: persona.userId,
+        relation: 'can_write',
+        object: objectId,
+        context: { is_restricted: isRestricted },
+      };
 
-        // Log the checks
-        setFgaLogs((prev) => [
-          ...prev,
-          {
-            timestamp: new Date(),
-            type: 'check',
-            request: {
-              user: persona.userId,
-              relation: 'can_read',
-              object: objectId,
-            },
-            response: readResponse,
-            latency: readResponse.latency || 0,
-          },
-          {
-            timestamp: new Date(),
-            type: 'check',
-            request: {
-              user: persona.userId,
-              relation: 'can_write',
-              object: objectId,
-            },
-            response: writeResponse,
-            latency: writeResponse.latency || 0,
-          },
-        ]);
+      const readResponse = await checkPermission(readRequest);
+      const writeResponse = await checkPermission(writeRequest);
 
-        permissions[group.sensitivity] = {
-          read: readResponse.allowed,
-          write: writeResponse.allowed,
-        };
-      }
+      // Log the checks
+      setFgaLogs((prev) => [
+        ...prev,
+        {
+          timestamp: new Date(),
+          type: 'check',
+          request: readRequest,
+          response: readResponse,
+          latency: readResponse.latency || 0,
+          explanation: getCheckExplanation(readRequest),
+        },
+        {
+          timestamp: new Date(),
+          type: 'check',
+          request: writeRequest,
+          response: writeResponse,
+          latency: writeResponse.latency || 0,
+          explanation: getCheckExplanation(writeRequest),
+        },
+      ]);
 
-      setFieldPermissions(permissions);
-      setLoading(false);
-    };
+      permissions[group.sensitivity] = {
+        read: readResponse.allowed,
+        write: writeResponse.allowed,
+      };
+    }
 
-    checkFieldPermissions();
-  }, [persona, partyId]);
+    setFieldPermissions(permissions);
+    setLoading(false);
+  }, [persona, partyId, isRestricted]);
+
+  useEffect(() => {
+    if (persona && partyId) {
+      checkFieldPermissions();
+    }
+  }, [checkFieldPermissions, persona, partyId]);
+
+  const handleContextToggle = (value: boolean) => {
+    setIsRestricted(value);
+  };
 
   if (!party || !persona) {
     return (
@@ -111,7 +130,7 @@ export default function PartyDetail() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', paddingBottom: '100px' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', paddingBottom: '120px' }}>
       {/* Header */}
       <div
         style={{
@@ -137,7 +156,7 @@ export default function PartyDetail() {
                   marginBottom: '16px',
                 }}
               >
-                ← Back to Dashboard
+                Back to Dashboard
               </button>
               <h1 style={{ margin: 0, fontSize: '24px', fontWeight: '700' }}>{party.name}</h1>
               <p style={{ margin: '8px 0 0 0', color: '#9ca3af' }}>
@@ -149,11 +168,34 @@ export default function PartyDetail() {
       </div>
 
       {/* Main Content */}
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '48px 24px' }}>
+      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px' }}>
+        {/* ABAC Context Toggle */}
+        <div style={{ marginBottom: '24px' }}>
+          <ABACContextToggle
+            isRestricted={isRestricted}
+            onChange={handleContextToggle}
+            disabled={loading}
+          />
+          {party.confidential && (
+            <div
+              style={{
+                marginTop: '8px',
+                padding: '8px 12px',
+                backgroundColor: '#fef3c7',
+                borderRadius: '6px',
+                fontSize: '12px',
+                color: '#92400e',
+              }}
+            >
+              This is a confidential party. The is_restricted context is typically set to true for such parties.
+            </div>
+          )}
+        </div>
+
         {loading ? (
           <div style={{ textAlign: 'center', padding: '48px' }}>
             <div style={{ fontSize: '48px', marginBottom: '16px' }}>⏳</div>
-            <p style={{ color: '#6b7280' }}>Checking field permissions...</p>
+            <p style={{ color: '#6b7280' }}>Checking field permissions with is_restricted={String(isRestricted)}...</p>
           </div>
         ) : (
           <>
@@ -187,7 +229,7 @@ export default function PartyDetail() {
                   <h2 style={{ margin: 0, fontSize: '28px', fontWeight: '700' }}>{party.name}</h2>
                   <p style={{ margin: '4px 0 0 0', color: '#6b7280' }}>
                     {party.type}
-                    {party.confidential && ' • Confidential'}
+                    {party.confidential && ' (Confidential)'}
                   </p>
                 </div>
               </div>
@@ -208,7 +250,8 @@ export default function PartyDetail() {
                     borderRadius: '12px',
                     boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
                     marginBottom: '24px',
-                    opacity: canRead ? 1 : 0.5,
+                    opacity: canRead ? 1 : 0.6,
+                    border: canRead ? '2px solid transparent' : '2px solid #fca5a5',
                   }}
                 >
                   <div
@@ -274,7 +317,10 @@ export default function PartyDetail() {
                         fontSize: '14px',
                       }}
                     >
-                      ⚠️ You don't have permission to read {group.name.toLowerCase()}
+                      You don't have permission to read {group.name.toLowerCase()}.
+                      {isRestricted && (
+                        <span> Try toggling off "is_restricted" to see if global grants would apply.</span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -310,23 +356,43 @@ export default function PartyDetail() {
                   {fieldPermissions.sensitive?.write && ' (Writable)'}
                 </li>
               </ul>
+              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #93c5fd' }}>
+                <strong style={{ fontSize: '12px' }}>Current Context:</strong>
+                <code
+                  style={{
+                    marginLeft: '8px',
+                    padding: '2px 6px',
+                    backgroundColor: '#1e40af',
+                    color: 'white',
+                    borderRadius: '4px',
+                    fontSize: '11px',
+                  }}
+                >
+                  is_restricted: {String(isRestricted)}
+                </code>
+              </div>
             </div>
           </>
         )}
       </div>
 
       {/* FGA Debug Panel */}
-      <FGADebugPanel logs={fgaLogs} onClear={() => setFgaLogs([])} />
+      <FGADebugPanel
+        logs={fgaLogs}
+        onClear={() => setFgaLogs([])}
+        context={{ is_restricted: isRestricted }}
+      />
     </div>
   );
 }
 
 // Helper function to generate sample field values
 function getSampleFieldValue(field: string, partyId: string): string {
+  const party = SAMPLE_PARTIES.find((p) => p.id === partyId);
   const sampleData: Record<string, string> = {
     ID: partyId,
-    Name: SAMPLE_PARTIES.find((p) => p.id === partyId)?.name || 'Unknown',
-    Type: SAMPLE_PARTIES.find((p) => p.id === partyId)?.type || 'Business',
+    Name: party?.name || 'Unknown',
+    Type: party?.type || 'Business',
     Address: '123 Main Street, City, State 12345',
     Phone: '(555) 123-4567',
     Email: 'contact@example.com',

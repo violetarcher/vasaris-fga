@@ -3,30 +3,30 @@
  * Provides a simple interface to OpenFGA for authorization checks
  */
 
-import { OpenFgaClient, CredentialsMethod } from '@auth0/fga';
+import { OpenFgaClient, CredentialsMethod } from '@openfga/sdk';
+import type {
+  CheckRequest,
+  CheckResponse,
+  ListObjectsRequest,
+  Tuple,
+  TupleWriteRequest,
+  TupleListResponse,
+  Persona,
+  Party,
+  FieldGroup,
+} from '../types/fga';
 
-export interface CheckRequest {
-  user: string;
-  relation: string;
-  object: string;
-  context?: Record<string, any>;
-}
+// Re-export types for convenience
+export type { CheckRequest, CheckResponse, ListObjectsRequest, Tuple, Persona, Party, FieldGroup };
 
-export interface CheckResponse {
-  allowed: boolean;
-  latency?: number;
-}
-
-export interface ListObjectsRequest {
-  user: string;
-  relation: string;
-  type: string;
-}
+let _fgaClient: OpenFgaClient | null = null;
 
 /**
- * Create and configure FGA client
+ * Create and configure FGA client (singleton)
  */
-export function createFgaClient() {
+export function createFgaClient(): OpenFgaClient {
+  if (_fgaClient) return _fgaClient;
+
   const storeId = process.env.FGA_STORE_ID;
   const apiUrl = process.env.FGA_API_URL || 'https://api.us1.fga.dev';
   const clientId = process.env.FGA_CLIENT_ID;
@@ -48,28 +48,46 @@ export function createFgaClient() {
       config: {
         clientId,
         clientSecret,
-        apiTokenIssuer: apiUrl,
+        apiTokenIssuer: 'fga.us.auth0.com',
+        apiAudience: 'https://api.us1.fga.dev/',
       },
     };
   }
 
-  return new OpenFgaClient(config);
+  _fgaClient = new OpenFgaClient(config);
+  return _fgaClient;
 }
 
 /**
  * Check if a user has permission to perform an action on an object
+ * Supports ABAC context and contextual tuples
  */
 export async function check(request: CheckRequest): Promise<CheckResponse> {
   const client = createFgaClient();
   const startTime = Date.now();
 
   try {
-    const response = await client.check({
+    const checkBody: any = {
       user: request.user,
       relation: request.relation,
       object: request.object,
-      contextualTuples: request.context?.tuples || [],
-    });
+    };
+
+    // Add ABAC context if provided
+    if (request.context && Object.keys(request.context).length > 0) {
+      checkBody.context = request.context;
+    }
+
+    // Add contextual tuples if provided
+    if (request.contextualTuples && request.contextualTuples.length > 0) {
+      checkBody.contextualTuples = request.contextualTuples.map((t) => ({
+        user: t.user,
+        relation: t.relation,
+        object: t.object,
+      }));
+    }
+
+    const response = await client.check(checkBody);
 
     const latency = Date.now() - startTime;
 
@@ -90,9 +108,7 @@ export async function check(request: CheckRequest): Promise<CheckResponse> {
 /**
  * List objects of a given type that a user can access
  */
-export async function listObjects(
-  request: ListObjectsRequest
-): Promise<string[]> {
+export async function listObjects(request: ListObjectsRequest): Promise<string[]> {
   const client = createFgaClient();
 
   try {
@@ -112,9 +128,7 @@ export async function listObjects(
 /**
  * Batch check multiple permissions
  */
-export async function batchCheck(
-  requests: CheckRequest[]
-): Promise<CheckResponse[]> {
+export async function batchCheck(requests: CheckRequest[]): Promise<CheckResponse[]> {
   // Note: In production, use FGA's batch check API for better performance
   // For POC, we'll do sequential checks
   const results = await Promise.all(requests.map((req) => check(req)));
@@ -122,22 +136,104 @@ export async function batchCheck(
 }
 
 /**
- * Demo personas configuration
+ * Read all tuples from the store
  */
-export interface Persona {
-  id: string;
-  name: string;
-  userId: string;
-  role: string[];
-  description: string;
-  color: string;
+export async function readTuples(filter?: {
+  user?: string;
+  relation?: string;
+  object?: string;
+}): Promise<TupleListResponse> {
+  const client = createFgaClient();
+
+  try {
+    const tuples: Tuple[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const response = await client.read(
+        filter
+          ? {
+              user: filter.user,
+              relation: filter.relation,
+              object: filter.object,
+            }
+          : {},
+        { continuationToken }
+      );
+
+      if (response.tuples) {
+        for (const t of response.tuples) {
+          if (t.key) {
+            tuples.push({
+              user: t.key.user,
+              relation: t.key.relation,
+              object: t.key.object,
+              condition: t.key.condition,
+            });
+          }
+        }
+      }
+
+      continuationToken = response.continuation_token;
+    } while (continuationToken);
+
+    return { tuples };
+  } catch (error) {
+    console.error('FGA read tuples error:', error);
+    return { tuples: [] };
+  }
 }
 
+/**
+ * Write tuples to the store
+ */
+export async function writeTuples(request: TupleWriteRequest): Promise<boolean> {
+  const client = createFgaClient();
+
+  try {
+    const body: any = {};
+
+    if (request.writes && request.writes.length > 0) {
+      body.writes = request.writes.map((t) => ({
+        user: t.user,
+        relation: t.relation,
+        object: t.object,
+        condition: t.condition,
+      }));
+    }
+
+    if (request.deletes && request.deletes.length > 0) {
+      body.deletes = request.deletes.map((t) => ({
+        user: t.user,
+        relation: t.relation,
+        object: t.object,
+      }));
+    }
+
+    await client.write(body);
+    return true;
+  } catch (error) {
+    console.error('FGA write tuples error:', error);
+    return false;
+  }
+}
+
+/**
+ * Delete a single tuple
+ */
+export async function deleteTuple(tuple: Tuple): Promise<boolean> {
+  return writeTuples({ deletes: [tuple] });
+}
+
+/**
+ * Demo personas configuration
+ * FIXED: userId values now match actual tuples in store.fga.yaml
+ */
 export const PERSONAS: Record<string, Persona> = {
   alice: {
     id: 'alice',
     name: 'Alice (Business Getter)',
-    userId: 'user:alice@example.com',
+    userId: 'user:alice',
     role: ['BUSINESS_GETTER'],
     description: 'Standard employee who can read most party data, limited write access',
     color: '#3b82f6', // blue
@@ -145,23 +241,23 @@ export const PERSONAS: Record<string, Persona> = {
   bob: {
     id: 'bob',
     name: 'Bob (Customer)',
-    userId: 'customer:12345',
+    userId: 'user:bob',
     role: ['CUSTOMER'],
-    description: 'Customer user who owns party:12345, self-access only',
+    description: 'Customer user who owns party:bob-party, self-access only',
     color: '#10b981', // green
   },
   charlie: {
     id: 'charlie',
     name: 'Charlie (Super Admin)',
-    userId: 'user:charlie@example.com',
+    userId: 'user:charlie',
     role: ['SUPER_ADMIN'],
-    description: 'Administrator with full access to everything',
+    description: 'Administrator with full access. Can read confidential parties via restricted_reader.',
     color: '#ef4444', // red
   },
   dana: {
     id: 'dana',
     name: 'Dana (Bids + Marketplace)',
-    userId: 'user:dana@example.com',
+    userId: 'user:dana',
     role: ['BIDS', 'MARKETPLACE'],
     description: 'Multi-role user with additive permissions from both roles',
     color: '#8b5cf6', // purple
@@ -169,46 +265,26 @@ export const PERSONAS: Record<string, Persona> = {
   eve: {
     id: 'eve',
     name: 'Eve (Client Services)',
-    userId: 'user:eve@example.com',
+    userId: 'user:eve',
     role: ['CLIENT_SERVICES'],
-    description: 'Client support representative with support team access',
+    description: 'Client support representative with access to notes and phones',
     color: '#f59e0b', // amber
   },
 };
 
 /**
  * Sample parties for demo
+ * FIXED: Now matches actual parties in store.fga.yaml
  */
-export interface Party {
-  id: string;
-  name: string;
-  type: string;
-  confidential: boolean;
-}
-
 export const SAMPLE_PARTIES: Party[] = [
   { id: 'acme-corp', name: 'ACME Corp', type: 'Business', confidential: false },
-  { id: 'tech-startup-inc', name: 'Tech Startup Inc', type: 'Business', confidential: false },
-  { id: 'global-retail-co', name: 'Global Retail Co', type: 'Business', confidential: false },
-  { id: 'financial-services-ltd', name: 'Financial Services Ltd', type: 'Business', confidential: false },
-  { id: 'confidential-client-a', name: 'Confidential Client A', type: 'Business', confidential: true },
-  { id: 'confidential-client-b', name: 'Confidential Client B', type: 'Business', confidential: true },
-  { id: 'manufacturing-corp', name: 'Manufacturing Corp', type: 'Business', confidential: false },
-  { id: 'consulting-group', name: 'Consulting Group', type: 'Business', confidential: false },
-  { id: 'healthcare-provider', name: 'Healthcare Provider', type: 'Business', confidential: false },
-  { id: '12345', name: "Bob's Personal Account", type: 'Individual', confidential: false },
+  { id: 'bob-party', name: "Bob's Party", type: 'Individual', confidential: false },
+  { id: 'confidential-client', name: 'Confidential Client', type: 'Business', confidential: true },
 ];
 
 /**
  * Field groups for demonstration
  */
-export interface FieldGroup {
-  id: string;
-  name: string;
-  sensitivity: 'public' | 'standard' | 'sensitive';
-  fields: string[];
-}
-
 export const PARTY_FIELD_GROUPS: FieldGroup[] = [
   {
     id: 'public',
@@ -229,3 +305,22 @@ export const PARTY_FIELD_GROUPS: FieldGroup[] = [
     fields: ['SSN', 'Tax ID', 'Credit Score', 'Bank Account'],
   },
 ];
+
+/**
+ * Get explanation text for a check operation
+ */
+export function getCheckExplanation(request: CheckRequest): string {
+  const { user, relation, object, context } = request;
+  const parts: string[] = [];
+
+  parts.push(`Checking if ${user} has ${relation} permission on ${object}`);
+
+  if (context?.is_restricted !== undefined) {
+    parts.push(`Context: is_restricted=${context.is_restricted}`);
+    if (context.is_restricted) {
+      parts.push('(ABAC condition may block access)');
+    }
+  }
+
+  return parts.join('. ');
+}

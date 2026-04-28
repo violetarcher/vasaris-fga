@@ -1,29 +1,39 @@
 /**
  * FGA Debug Panel Component
  * Shows live FGA API calls and responses for demonstration
+ * Enhanced with context display and operation cards
  */
 
 import React, { useState } from 'react';
+import type { FGALog } from '../types/fga';
+import FGAOperationCard from './FGAOperationCard';
 
-export interface FGALog {
-  timestamp: Date;
-  type: 'check' | 'list';
-  request: any;
-  response: any;
-  latency: number;
-}
+// Re-export FGALog type for backward compatibility
+export type { FGALog } from '../types/fga';
 
 interface FGADebugPanelProps {
   logs: FGALog[];
   onClear?: () => void;
+  context?: { is_restricted: boolean };
 }
 
-export default function FGADebugPanel({ logs, onClear }: FGADebugPanelProps) {
+export default function FGADebugPanel({ logs, onClear, context }: FGADebugPanelProps) {
   const [expanded, setExpanded] = useState(false);
+  const [filterType, setFilterType] = useState<string | null>(null);
 
   if (logs.length === 0) {
     return null;
   }
+
+  const filteredLogs = filterType
+    ? logs.filter((log) => log.type === filterType)
+    : logs;
+
+  const checkCount = logs.filter((l) => l.type === 'check').length;
+  const allowedCount = logs.filter((l) => l.type === 'check' && l.response.allowed).length;
+  const deniedCount = checkCount - allowedCount;
+  const writeCount = logs.filter((l) => l.type === 'write').length;
+  const deleteCount = logs.filter((l) => l.type === 'delete').length;
 
   return (
     <div
@@ -53,17 +63,86 @@ export default function FGADebugPanel({ logs, onClear }: FGADebugPanelProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span style={{ fontSize: '18px' }}>🔍</span>
           <span style={{ fontWeight: '600' }}>FGA Debug Panel</span>
-          <span
-            style={{
-              fontSize: '12px',
-              padding: '2px 8px',
-              backgroundColor: '#374151',
-              borderRadius: '12px',
-            }}
-          >
-            {logs.length} calls
-          </span>
+
+          {/* Stats badges */}
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '2px 8px',
+                backgroundColor: '#374151',
+                borderRadius: '12px',
+              }}
+            >
+              {logs.length} calls
+            </span>
+            {checkCount > 0 && (
+              <>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    padding: '2px 8px',
+                    backgroundColor: '#065f46',
+                    borderRadius: '12px',
+                  }}
+                >
+                  {allowedCount} allowed
+                </span>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    padding: '2px 8px',
+                    backgroundColor: '#991b1b',
+                    borderRadius: '12px',
+                  }}
+                >
+                  {deniedCount} denied
+                </span>
+              </>
+            )}
+            {writeCount > 0 && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  padding: '2px 8px',
+                  backgroundColor: '#1e40af',
+                  borderRadius: '12px',
+                }}
+              >
+                {writeCount} writes
+              </span>
+            )}
+            {deleteCount > 0 && (
+              <span
+                style={{
+                  fontSize: '11px',
+                  padding: '2px 8px',
+                  backgroundColor: '#9f1239',
+                  borderRadius: '12px',
+                }}
+              >
+                {deleteCount} deletes
+              </span>
+            )}
+          </div>
+
+          {/* Context indicator */}
+          {context !== undefined && (
+            <span
+              style={{
+                fontSize: '11px',
+                padding: '4px 8px',
+                backgroundColor: context.is_restricted ? '#fef3c7' : '#d1fae5',
+                color: context.is_restricted ? '#92400e' : '#065f46',
+                borderRadius: '4px',
+                fontWeight: '500',
+              }}
+            >
+              ABAC: is_restricted={String(context.is_restricted)}
+            </span>
+          )}
         </div>
+
         <div style={{ display: 'flex', gap: '8px' }}>
           {onClear && (
             <button
@@ -88,84 +167,67 @@ export default function FGADebugPanel({ logs, onClear }: FGADebugPanelProps) {
         </div>
       </div>
 
-      {/* Logs */}
+      {/* Expanded Content */}
       {expanded && (
-        <div
-          style={{
-            maxHeight: '400px',
-            overflowY: 'auto',
-            padding: '16px',
-          }}
-        >
-          {logs.map((log, index) => (
-            <div
-              key={index}
-              style={{
-                marginBottom: '12px',
-                padding: '12px',
-                backgroundColor: '#374151',
-                borderRadius: '8px',
-                fontSize: '14px',
-              }}
-            >
-              <div
+        <div>
+          {/* Filter Bar */}
+          <div
+            style={{
+              padding: '8px 16px',
+              borderBottom: '1px solid #374151',
+              display: 'flex',
+              gap: '8px',
+            }}
+          >
+            <span style={{ fontSize: '12px', color: '#9ca3af', marginRight: '8px' }}>
+              Filter:
+            </span>
+            {[
+              { value: null, label: 'All' },
+              { value: 'check', label: 'Checks' },
+              { value: 'write', label: 'Writes' },
+              { value: 'delete', label: 'Deletes' },
+            ].map((opt) => (
+              <button
+                key={opt.value || 'all'}
+                onClick={() => setFilterType(opt.value)}
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  marginBottom: '8px',
+                  padding: '2px 10px',
+                  backgroundColor: filterType === opt.value ? '#3b82f6' : '#4b5563',
+                  border: 'none',
+                  borderRadius: '4px',
+                  color: '#f9fafb',
+                  cursor: 'pointer',
+                  fontSize: '11px',
                 }}
               >
-                <span style={{ fontWeight: '600', color: '#60a5fa' }}>
-                  {log.type === 'check' ? 'Check' : 'List Objects'}
-                </span>
-                <span style={{ fontSize: '12px', color: '#9ca3af' }}>
-                  {log.timestamp.toLocaleTimeString()} ({log.latency}ms)
-                </span>
-              </div>
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
-              <div style={{ fontSize: '12px', color: '#d1d5db' }}>
-                <div style={{ marginBottom: '4px' }}>
-                  <span style={{ color: '#9ca3af' }}>User:</span>{' '}
-                  {log.request.user}
-                </div>
-                <div style={{ marginBottom: '4px' }}>
-                  <span style={{ color: '#9ca3af' }}>Relation:</span>{' '}
-                  {log.request.relation}
-                </div>
-                <div style={{ marginBottom: '8px' }}>
-                  <span style={{ color: '#9ca3af' }}>
-                    {log.type === 'check' ? 'Object:' : 'Type:'}
-                  </span>{' '}
-                  {log.type === 'check' ? log.request.object : log.request.type}
-                </div>
-
-                <div
-                  style={{
-                    padding: '8px',
-                    backgroundColor: '#1f2937',
-                    borderRadius: '4px',
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  <span style={{ color: '#9ca3af' }}>Result:</span>{' '}
-                  {log.type === 'check' ? (
-                    <span
-                      style={{
-                        color: log.response.allowed ? '#10b981' : '#ef4444',
-                        fontWeight: '600',
-                      }}
-                    >
-                      {log.response.allowed ? '✓ Allowed' : '✗ Denied'}
-                    </span>
-                  ) : (
-                    <span style={{ color: '#60a5fa' }}>
-                      {log.response.objects?.length || 0} objects
-                    </span>
-                  )}
-                </div>
+          {/* Logs */}
+          <div
+            style={{
+              maxHeight: '400px',
+              overflowY: 'auto',
+              padding: '12px 16px',
+            }}
+          >
+            {filteredLogs.length === 0 ? (
+              <div style={{ textAlign: 'center', color: '#6b7280', padding: '24px' }}>
+                No operations match the current filter
               </div>
-            </div>
-          ))}
+            ) : (
+              filteredLogs.map((log, index) => (
+                <FGAOperationCard
+                  key={index}
+                  log={log}
+                  index={logs.indexOf(log)}
+                />
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>

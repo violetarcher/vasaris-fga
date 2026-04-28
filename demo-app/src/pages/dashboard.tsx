@@ -1,12 +1,16 @@
 /**
  * Dashboard Page - Party Listing
  * Shows all parties the current persona can access
+ * Enhanced with ABAC context toggle
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/router';
-import { PERSONAS, SAMPLE_PARTIES, check } from '../lib/fga-client';
-import FGADebugPanel, { FGALog } from '../components/FGADebugPanel';
+import { PERSONAS, SAMPLE_PARTIES } from '../lib/fga-client';
+import { checkPermission, getCheckExplanation } from '../lib/fga-api';
+import type { FGALog } from '../types/fga';
+import FGADebugPanel from '../components/FGADebugPanel';
+import ABACContextToggle from '../components/ABACContextToggle';
 
 export default function Dashboard() {
   const router = useRouter();
@@ -16,55 +20,65 @@ export default function Dashboard() {
   const [accessibleParties, setAccessibleParties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [fgaLogs, setFgaLogs] = useState<FGALog[]>([]);
+  const [isRestricted, setIsRestricted] = useState(false);
 
-  useEffect(() => {
+  const checkAccess = useCallback(async () => {
     if (!persona) return;
 
-    const checkAccess = async () => {
-      setLoading(true);
-      const results = [];
+    setLoading(true);
+    setFgaLogs([]);
+    const results = [];
 
-      for (const party of SAMPLE_PARTIES) {
-        const response = await check({
-          user: persona.userId,
-          relation: 'can_read',
-          object: `party:${party.id}`,
-        });
+    for (const party of SAMPLE_PARTIES) {
+      // For confidential parties, use is_restricted=true context
+      // For normal parties, use the toggle state
+      const contextValue = party.confidential ? true : isRestricted;
 
-        // Log the check
-        setFgaLogs((prev) => [
-          ...prev,
-          {
-            timestamp: new Date(),
-            type: 'check',
-            request: {
-              user: persona.userId,
-              relation: 'can_read',
-              object: `party:${party.id}`,
-            },
-            response,
-            latency: response.latency || 0,
-          },
-        ]);
+      const request = {
+        user: persona.userId,
+        relation: 'can_read',
+        object: `party:${party.id}`,
+        context: { is_restricted: contextValue },
+      };
 
-        if (response.allowed) {
-          results.push(party);
-        }
+      const response = await checkPermission(request);
+
+      // Log the check
+      setFgaLogs((prev) => [
+        ...prev,
+        {
+          timestamp: new Date(),
+          type: 'check',
+          request,
+          response,
+          latency: response.latency || 0,
+          explanation: getCheckExplanation(request),
+        },
+      ]);
+
+      if (response.allowed) {
+        results.push(party);
       }
+    }
 
-      setAccessibleParties(results);
-      setLoading(false);
-    };
+    setAccessibleParties(results);
+    setLoading(false);
+  }, [persona, isRestricted]);
 
+  useEffect(() => {
     checkAccess();
-  }, [persona]);
+  }, [checkAccess]);
 
   const handlePartyClick = (partyId: string) => {
-    router.push(`/party/${partyId}?persona=${personaId}`);
+    router.push(`/party/${partyId}?persona=${personaId}&restricted=${isRestricted}`);
   };
 
   const handlePersonaChange = () => {
     router.push('/');
+  };
+
+  const handleContextToggle = (value: boolean) => {
+    setIsRestricted(value);
   };
 
   if (!persona) {
@@ -72,7 +86,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', paddingBottom: '100px' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', paddingBottom: '120px' }}>
       {/* Header */}
       <div
         style={{
@@ -109,11 +123,22 @@ export default function Dashboard() {
       </div>
 
       {/* Main Content */}
-      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '48px 24px' }}>
+      <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px' }}>
+        {/* ABAC Context Toggle */}
+        <div style={{ marginBottom: '24px' }}>
+          <ABACContextToggle
+            isRestricted={isRestricted}
+            onChange={handleContextToggle}
+            disabled={loading}
+          />
+        </div>
+
         {loading ? (
           <div style={{ textAlign: 'center', padding: '48px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>⏳</div>
-            <p style={{ color: '#6b7280' }}>Checking permissions...</p>
+            <div style={{ fontSize: '48px', marginBottom: '16px' }}>
+              <span style={{ display: 'inline-block', animation: 'spin 1s linear infinite' }}>⏳</span>
+            </div>
+            <p style={{ color: '#6b7280' }}>Checking permissions with is_restricted={String(isRestricted)}...</p>
           </div>
         ) : (
           <>
@@ -133,6 +158,11 @@ export default function Dashboard() {
                 <div style={{ fontSize: '36px', fontWeight: '700', color: persona.color }}>
                   {accessibleParties.length} / {SAMPLE_PARTIES.length}
                 </div>
+                {isRestricted && (
+                  <div style={{ marginTop: '8px', fontSize: '12px', color: '#f59e0b' }}>
+                    Restricted mode active - some global grants may be blocked
+                  </div>
+                )}
               </div>
             </div>
 
@@ -151,6 +181,11 @@ export default function Dashboard() {
                 <p style={{ color: '#6b7280', fontSize: '18px' }}>
                   No parties accessible with your current permissions
                 </p>
+                {isRestricted && (
+                  <p style={{ color: '#f59e0b', fontSize: '14px', marginTop: '8px' }}>
+                    Try toggling off "is_restricted" to see if global role grants would apply
+                  </p>
+                )}
               </div>
             ) : (
               <div
@@ -236,10 +271,37 @@ export default function Dashboard() {
                         fontWeight: '500',
                       }}
                     >
-                      View Details →
+                      View Details
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Denied Parties Info */}
+            {accessibleParties.length < SAMPLE_PARTIES.length && (
+              <div
+                style={{
+                  marginTop: '24px',
+                  padding: '16px',
+                  backgroundColor: '#fee2e2',
+                  borderRadius: '8px',
+                  border: '2px solid #fca5a5',
+                }}
+              >
+                <h4 style={{ margin: '0 0 8px 0', color: '#991b1b', fontSize: '14px' }}>
+                  Denied Access ({SAMPLE_PARTIES.length - accessibleParties.length} parties)
+                </h4>
+                <ul style={{ margin: 0, paddingLeft: '20px', color: '#b91c1c', fontSize: '13px' }}>
+                  {SAMPLE_PARTIES.filter((p) => !accessibleParties.find((ap) => ap.id === p.id)).map(
+                    (party) => (
+                      <li key={party.id}>
+                        <strong>{party.name}</strong>
+                        {party.confidential && ' (Confidential - requires explicit grant)'}
+                      </li>
+                    )
+                  )}
+                </ul>
               </div>
             )}
           </>
@@ -247,7 +309,11 @@ export default function Dashboard() {
       </div>
 
       {/* FGA Debug Panel */}
-      <FGADebugPanel logs={fgaLogs} onClear={() => setFgaLogs([])} />
+      <FGADebugPanel
+        logs={fgaLogs}
+        onClear={() => setFgaLogs([])}
+        context={{ is_restricted: isRestricted }}
+      />
     </div>
   );
 }

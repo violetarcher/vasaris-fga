@@ -10,7 +10,7 @@
     "seed": "node seed-data/load-demo-data.js"
   },
   "dependencies": {
-    "@auth0/fga": "^0.3.5",
+    "@openfga/sdk": "^0.9.5",
     "next": "^14.0.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"

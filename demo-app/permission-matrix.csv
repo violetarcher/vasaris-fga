@@ -1,0 +1,95 @@
+Permission Matrix - CIS FGA Demo
+Generated from FGA Store: 01KQ7PQ067F277AA84FRHJ9HWG
+
+=== PERSONA SUMMARY ===
+Persona,Role(s),Direct Relationships,Description
+Alice,business_getter,assignee:acme-corp,"Employee assigned to ACME Corp. CRUD on assigned parties, read-only elsewhere."
+Bob,(customer),owner:globex-portal,External customer with self-service portal access to own party only.
+Charlie,super_admin,"restricted_reader:confidential-client, restricted_writer:confidential-client",System admin with full access including confidential parties.
+Dana,"bids, marketplace",assignee:tech-startup,Employee managing Tech Startup with bidding agent access.
+Eve,client_services,(none),Customer support - can read parties and write notes/phones.
+
+=== PARTY ACCESS (is_restricted=false) ===
+Persona,acme-corp READ,acme-corp WRITE,tech-startup READ,tech-startup WRITE,globex-portal READ,globex-portal WRITE,confidential-client READ,confidential-client WRITE,Access Path
+Alice,TRUE,TRUE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,assignee(acme) + global_reader(others)
+Bob,FALSE,FALSE,FALSE,FALSE,TRUE,TRUE,FALSE,FALSE,self_access (owner)
+Charlie,TRUE,TRUE,TRUE,TRUE,TRUE,TRUE,TRUE*,TRUE*,global_writer (super_admin) + restricted grants
+Dana,TRUE,FALSE,TRUE,TRUE,TRUE,FALSE,FALSE,FALSE,assignee(tech) + global_reader(others)
+Eve,TRUE,FALSE,TRUE,FALSE,TRUE,FALSE,FALSE,FALSE,global_reader (client_services)
+
+* Charlie's confidential-client access requires is_restricted context but he has explicit restricted_reader/writer grants
+
+=== PARTY ACCESS (is_restricted=true) ===
+Persona,acme-corp READ,acme-corp WRITE,tech-startup READ,tech-startup WRITE,globex-portal READ,globex-portal WRITE,confidential-client READ,confidential-client WRITE,Notes
+Alice,TRUE,TRUE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,Only assignee path works (acme-corp)
+Bob,FALSE,FALSE,FALSE,FALSE,TRUE,TRUE,FALSE,FALSE,Owner path still works
+Charlie,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,TRUE,TRUE,Only restricted grants work
+Dana,FALSE,FALSE,TRUE,TRUE,FALSE,FALSE,FALSE,FALSE,Only assignee path works (tech-startup)
+Eve,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,FALSE,All access blocked (no direct relations)
+
+=== FIELD GROUP ACCESS - ACME CORP (is_restricted=false) ===
+Persona,Public READ,Standard READ,Standard WRITE,Sensitive READ,Sensitive WRITE,Access Path
+Alice,TRUE,TRUE,TRUE,FALSE,FALSE,assignee → can_write from party
+Bob,FALSE,FALSE,FALSE,FALSE,FALSE,No party access
+Charlie,TRUE,TRUE,TRUE,TRUE,TRUE,super_admin via resource_type
+Dana,TRUE,TRUE,FALSE,FALSE,FALSE,global_reader (bids role) for party/standard
+Eve,TRUE,FALSE,FALSE,FALSE,FALSE,global_reader for party only (not standard fields)
+
+=== FIELD GROUP ACCESS - TECH STARTUP (is_restricted=false) ===
+Persona,Public READ,Standard READ,Standard WRITE,Sensitive READ,Sensitive WRITE,Access Path
+Alice,TRUE,TRUE,FALSE,FALSE,FALSE,global_reader (business_getter)
+Bob,FALSE,FALSE,FALSE,FALSE,FALSE,No party access
+Charlie,TRUE,TRUE,TRUE,TRUE,TRUE,super_admin via resource_type
+Dana,TRUE,TRUE,TRUE,FALSE,FALSE,assignee → can_write from party
+Eve,TRUE,FALSE,FALSE,FALSE,FALSE,global_reader for party only
+
+=== FIELD GROUP ACCESS - GLOBEX PORTAL (is_restricted=false) ===
+Persona,Public READ,Standard READ,Standard WRITE,Sensitive READ,Sensitive WRITE,Access Path
+Alice,TRUE,TRUE,FALSE,FALSE,FALSE,global_reader (business_getter)
+Bob,TRUE,TRUE,TRUE,FALSE,FALSE,owner → can_write from party (NOT sensitive!)
+Charlie,TRUE,TRUE,TRUE,TRUE,TRUE,super_admin via resource_type
+Dana,TRUE,TRUE,FALSE,FALSE,FALSE,global_reader (bids/marketplace)
+Eve,TRUE,FALSE,FALSE,FALSE,FALSE,global_reader for party only
+
+=== FIELD GROUP ACCESS - CONFIDENTIAL CLIENT (is_restricted=true) ===
+Persona,Public READ,Standard READ,Standard WRITE,Sensitive READ,Sensitive WRITE,Access Path
+Alice,FALSE,FALSE,FALSE,FALSE,FALSE,All blocked (no restricted grant)
+Bob,FALSE,FALSE,FALSE,FALSE,FALSE,No access
+Charlie,TRUE,TRUE,TRUE,TRUE,TRUE,restricted_reader + restricted_writer grants
+Dana,FALSE,FALSE,FALSE,FALSE,FALSE,All blocked (no restricted grant)
+Eve,FALSE,FALSE,FALSE,FALSE,FALSE,All blocked (no restricted grant)
+
+=== CHILD OBJECTS - NOTES (is_restricted=false) ===
+Persona,note-acme-001 READ,note-acme-001 WRITE,note-globex-001 READ,note-globex-001 WRITE,Access Path
+Alice,TRUE,TRUE,TRUE,FALSE,assignee(acme) + global_reader
+Bob,FALSE,FALSE,TRUE,TRUE,owner (globex)
+Charlie,TRUE,TRUE,TRUE,TRUE,super_admin
+Dana,TRUE,FALSE,TRUE,FALSE,global_reader
+Eve,TRUE,TRUE,TRUE,TRUE,writer on resource_type:note (client_services)
+
+=== CHILD OBJECTS - PHONES (is_restricted=false) ===
+Persona,phone-acme-001 READ,phone-acme-001 WRITE,phone-globex-001 READ,phone-globex-001 WRITE,Access Path
+Alice,TRUE,TRUE,TRUE,FALSE,assignee(acme) + global_reader
+Bob,FALSE,FALSE,TRUE,TRUE,owner (globex)
+Charlie,TRUE,TRUE,TRUE,TRUE,super_admin
+Dana,TRUE,FALSE,TRUE,FALSE,global_reader
+Eve,TRUE,TRUE,TRUE,TRUE,writer on resource_type:phone (client_services)
+
+=== CHILD OBJECTS - BIDDING AGENTS (is_restricted=false) ===
+Persona,ba-acme-001 READ,ba-acme-001 WRITE,ba-tech-001 READ,ba-tech-001 WRITE,Access Path
+Alice,TRUE,FALSE,TRUE,FALSE,global_reader (via party)
+Bob,FALSE,FALSE,FALSE,FALSE,No access
+Charlie,TRUE,TRUE,TRUE,TRUE,super_admin
+Dana,TRUE,TRUE,TRUE,TRUE,bids role → writer on resource_type:bidding_agent
+Eve,TRUE,FALSE,TRUE,FALSE,global_reader (via party)
+
+=== KEY CONCEPTS ===
+Concept,Description
+RBAC,Roles grant global access via resource_type (e.g. super_admin → writer on all parties)
+ReBAC,Direct relationships grant specific access (assignee → party, owner → party)
+ABAC,is_restricted condition blocks global grants but NOT direct relations
+Assignee,Employee assigned to manage specific parties - gets CRUD on that party
+Owner,Customer self-access via portal - gets CRUD on their own party
+Restricted Grants,"Explicit reader/writer on confidential parties - bypasses is_restricted condition"
+Field Inheritance,"Standard fields inherit from party (can_write from party), Sensitive fields do NOT"
+Child Objects,"Notes/phones inherit from party + get type-specific grants (client_services)"

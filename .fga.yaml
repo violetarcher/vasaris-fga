@@ -1,0 +1,6 @@
+api-url: https://api.us1.fga.dev
+store-id: 01KQ7PQ067F277AA84FRHJ9HWG
+client-id: A8On6lcfVsdoecbnxCjYqVI2MfpJuJNo
+client-secret: _beUw68zHUeYIwYvF-4iYl1SvZJRDC5v34e4soLWK97sj9kmPv81BWTt4D9qlPaC
+api-token-issuer: auth.fga.dev
+api-audience: https://api.us1.fga.dev/

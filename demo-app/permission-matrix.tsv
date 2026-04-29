@@ -1,0 +1,60 @@
+PERSONA SUMMARY
+Persona	Role(s)	Direct Relationships	Description
+Alice	business_getter	assignee:acme-corp	Employee assigned to ACME Corp
+Bob	(customer)	owner:globex-portal	External customer portal user
+Charlie	super_admin	restricted on confidential	System admin with full access
+Dana	bids, marketplace	assignee:tech-startup	Bidding agent manager
+Eve	client_services	(none)	Customer support - notes/phones
+
+PARTY ACCESS (is_restricted=false)
+Persona	acme-corp	tech-startup	globex-portal	confidential-client	Why?
+	R	W	R	W	R	W	R	W
+Alice	✅	✅	✅	❌	✅	❌	❌	❌	assignee(acme) + role reader
+Bob	❌	❌	❌	❌	✅	✅	❌	❌	owner(globex) only
+Charlie	✅	✅	✅	✅	✅	✅	✅	✅	super_admin + restricted grants
+Dana	✅	❌	✅	✅	✅	❌	❌	❌	assignee(tech) + role reader
+Eve	✅	❌	✅	❌	✅	❌	❌	❌	role reader only
+
+STANDARD FIELDS (is_restricted=false)
+Persona	acme-corp	tech-startup	globex-portal	confidential-client	Why?
+	R	W	R	W	R	W	R	W
+Alice	✅	✅	✅	❌	✅	❌	❌	❌	assignee write, role read
+Bob	❌	❌	❌	❌	✅	✅	❌	❌	owner write
+Charlie	✅	✅	✅	✅	✅	✅	✅	✅	super_admin
+Dana	✅	❌	✅	✅	✅	❌	❌	❌	assignee write, role read
+Eve	❌	❌	❌	❌	❌	❌	❌	❌	NO standard field grant!
+
+SENSITIVE FIELDS (is_restricted=false)
+Persona	acme-corp	tech-startup	globex-portal	confidential-client	Why?
+	R	W	R	W	R	W	R	W
+Alice	❌	❌	❌	❌	❌	❌	❌	❌	NOT super_admin, no restricted grant
+Bob	❌	❌	❌	❌	❌	❌	❌	❌	Owner does NOT grant sensitive!
+Charlie	✅	✅	✅	✅	✅	✅	✅	✅	super_admin + restricted grants
+Dana	❌	❌	❌	❌	❌	❌	❌	❌	NOT super_admin
+Eve	❌	❌	❌	❌	❌	❌	❌	❌	NOT super_admin
+
+NOTES & PHONES (is_restricted=false)
+Persona	note-acme-001	note-globex-001	phone-acme-001	phone-globex-001	Why?
+	R	W	R	W	R	W	R	W
+Alice	✅	✅	✅	❌	✅	✅	✅	❌	assignee + party inheritance
+Bob	❌	❌	✅	✅	❌	❌	✅	✅	owner inheritance
+Charlie	✅	✅	✅	✅	✅	✅	✅	✅	super_admin
+Dana	✅	❌	✅	❌	✅	❌	✅	❌	party reader only
+Eve	✅	✅	✅	✅	✅	✅	✅	✅	client_services writer on notes/phones!
+
+EFFECT OF is_restricted=true
+Persona	Party Access	Field Access	Notes
+Alice	Only acme-corp (assignee)	Only acme-corp fields	Global role grants blocked
+Bob	Still has globex-portal	Still has globex fields	Owner not affected
+Charlie	Only confidential-client	Only confidential fields	Only restricted grants work
+Dana	Only tech-startup (assignee)	Only tech-startup fields	Global role grants blocked
+Eve	NO ACCESS	NO ACCESS	All access via roles blocked
+
+KEY PERMISSION PATHS
+Path	Type	Condition Applied?	Description
+assignee	ReBAC	NO	Direct assignment to party - CRUD access
+owner (self_access)	ReBAC	NO	Customer owns their party via portal
+global_reader/writer	RBAC	YES	Role grants via resource_type
+restricted_reader/writer	ReBAC	NO	Explicit grant for confidential parties
+can_write from party	Inheritance	NO	Standard fields inherit party write
+(not available)	N/A	N/A	Sensitive fields do NOT inherit from party!

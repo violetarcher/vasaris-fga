@@ -106,6 +106,75 @@ export async function writeTuples(tuples: Tuple[]): Promise<{ success: boolean; 
 }
 
 /**
+ * Get user's relations from tuples (for decision tree)
+ * Fetches actual tuples from FGA and extracts role memberships, assignments, ownership, etc.
+ */
+export async function getUserRelations(userId: string): Promise<{
+  roles: string[];
+  assignedParties: string[];
+  ownedParties: string[];
+  restrictedAccess: string[];
+}> {
+  const result = {
+    roles: [] as string[],
+    assignedParties: [] as string[],
+    ownedParties: [] as string[],
+    restrictedAccess: [] as string[],
+  };
+
+  try {
+    // Fetch all tuples where this user is the subject
+    const params = new URLSearchParams({ filterUser: userId });
+    const response = await fetch(`/api/fga/tuples/list?${params.toString()}`);
+    if (!response.ok) {
+      throw new Error('Failed to fetch user tuples');
+    }
+    const data = await response.json();
+    const tuples: Tuple[] = data.tuples || [];
+
+    // Also fetch tuples where user is referenced via customer type
+    const userName = userId.replace('user:', '');
+    const customerParams = new URLSearchParams({ filterUser: `customer:${userName}-customer` });
+    const customerResponse = await fetch(`/api/fga/tuples/list?${customerParams.toString()}`);
+    if (customerResponse.ok) {
+      const customerData = await customerResponse.json();
+      tuples.push(...(customerData.tuples || []));
+    }
+
+    // Parse tuples to extract relations
+    for (const tuple of tuples) {
+      // Role membership: user:alice -> member -> role:business_getter
+      if (tuple.relation === 'member' && tuple.object.startsWith('role:')) {
+        result.roles.push(tuple.object.replace('role:', ''));
+      }
+
+      // Party assignee: user:alice -> assignee -> party:acme-corp
+      if (tuple.relation === 'assignee' && tuple.object.startsWith('party:')) {
+        result.assignedParties.push(tuple.object.replace('party:', ''));
+      }
+
+      // Party owner (via customer): customer:bob-customer -> owner -> party:globex-portal
+      if (tuple.relation === 'owner' && tuple.object.startsWith('party:')) {
+        result.ownedParties.push(tuple.object.replace('party:', ''));
+      }
+
+      // Restricted access: user:alice -> restricted_reader/restricted_writer -> party:acme-corp
+      if ((tuple.relation === 'restricted_reader' || tuple.relation === 'restricted_writer') && tuple.object.startsWith('party:')) {
+        const partyId = tuple.object.replace('party:', '');
+        if (!result.restrictedAccess.includes(partyId)) {
+          result.restrictedAccess.push(partyId);
+        }
+      }
+    }
+
+    return result;
+  } catch (error) {
+    console.error('Get user relations error:', error);
+    return result;
+  }
+}
+
+/**
  * Delete tuples via API route
  */
 export async function deleteTuples(tuples: Tuple[]): Promise<{ success: boolean; deleted: number }> {

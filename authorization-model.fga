@@ -1,32 +1,28 @@
 model
-  schema 1.1
+  schema 1.2
 
 # ==============================================================================
-# CIS PERMISSIONS AUTHORIZATION MODEL - POC
+# CIS PERMISSIONS AUTHORIZATION MODEL
 # ==============================================================================
-# This model demonstrates the CIS (Client Information Service) permissions system
-# combining RBAC (41+ roles), ReBAC (customer self-access), ABAC (confidential/
-# joint/managed attributes), and field-level permissions.
+# Combines RBAC, ReBAC, and ABAC patterns for the Client Information Service.
 #
-# POC Scope: 6 representative roles covering key authorization scenarios
-#   - super_admin: Full access (Vasari's Admin users)
-#   - business_getter: Read access (Client Canvas users)
-#   - bids: Bidding agent management (Vasari's Admin users)
-#   - marketplace: Marketplace operations (Vasari's Admin users)
-#   - client_services: Customer support (Client Canvas users)
-#   - service_read_write_all: Service accounts (system)
+# Key patterns:
+#   - RBAC: Roles grant global access via resource_type (e.g., super_admin)
+#   - ReBAC: Direct relationships for specific access
+#       - assignee: Employee assigned to manage specific parties (CRUD)
+#       - owner: Customer self-access via portal
+#   - ABAC: Condition gates access to restricted/confidential parties
 #
-# Field Strategy: Sensitivity-based grouping (public, standard, sensitive)
-# Actions: CIS r (read) and rw (read+write) mapped to can_read/can_write
-# Pattern: can_write implies can_read (aligns with "write without read not expressible")
-#
-# Identity: Users are either employees (internal) or customers (external)
-#   - Employees identified by employee relationship (no domain needed)
-#   - Customers identified by customer relationship (no domain needed)
+# POC Roles (5 of 41):
+#   - super_admin: System admin, full emergency/audit access
+#   - business_getter: Can read parties they can view (via assignee or global)
+#   - bids: Manage bidding agents
+#   - marketplace: Marketplace read access
+#   - client_services: Customer support (notes/phones)
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# SUBJECT TYPES - Core identity types
+# SUBJECT TYPES
 # ------------------------------------------------------------------------------
 
 type user
@@ -42,143 +38,146 @@ type employee
 type customer
   relations
     define user: [user]
-    define party: [party]
 
 # ------------------------------------------------------------------------------
-# DOMAIN OBJECT TYPES - Core business entities
+# GLOBAL PERMISSION GRANTS
+# ------------------------------------------------------------------------------
+# Roles grant access to resource_type objects.
+# Each domain object links to its resource_type.
+# Condition is_not_restricted gates access for confidential parties.
+
+type resource_type
+  relations
+    define reader: [role#member with is_not_restricted]
+    define writer: [role#member with is_not_restricted]
+
+# ------------------------------------------------------------------------------
+# DOMAIN OBJECTS - Party and children
 # ------------------------------------------------------------------------------
 
 type party
   relations
-    # RBAC - Role-based access relations for POC roles
-    define super_admin: [role#member]
-    define business_getter: [role#member]
-    define bids: [role#member]
-    define marketplace: [role#member]
-    define client_services: [role#member]
-    define service_read_write_all: [role#member]
-
-    # ReBAC - Ownership and relationship-based access
+    define resource_type: [resource_type]
     define owner: [customer]
+    define assignee: [user]
+    define restricted_reader: [user]
+    define restricted_writer: [user]
+    define temp_reader: [user with is_not_expired]
 
-    # ABAC - Attribute-based access control for confidential parties
-    # Confidential parties require explicit user grants
-    define confidential_reader: [user]
+    # Computed: customer self-access (external portal users)
+    define self_access: user from owner
 
-    # Field-level access - Relations to field groups
-    define public_fields: [party_public_fields]
-    define standard_fields: [party_standard_fields]
-    define sensitive_fields: [party_sensitive_fields]
+    # Computed: global grants (condition evaluated via resource_type)
+    define global_reader: reader from resource_type
+    define global_writer: writer from resource_type
 
-    # Computed permissions (can_write implies can_read)
-    define can_write: super_admin or service_read_write_all or owner
-    # RBAC for non-confidential + ABAC for confidential (must have explicit grant)
-    define can_read: business_getter or bids or marketplace or client_services or can_write or confidential_reader
-
-type party_alias
-  relations
-    # Parent party relation - party aliases belong to parties
-    define party: [party]
-
-    # Computed permissions - inherit entirely from parent party
-    define can_write: can_write from party
-    define can_read: can_read from party
+    # Permissions
+    # - assignee: employees assigned to manage this specific party (CRUD)
+    # - global_writer: super_admin system access
+    # - self_access: customer portal self-service
+    # - temp_reader: time-limited read access (e.g., contractor, auditor)
+    define can_write: assignee or global_writer or self_access or restricted_writer
+    define can_read: assignee or global_reader or can_write or restricted_reader or temp_reader
 
 type note
   relations
-    # Parent party relation - notes belong to parties
     define party: [party]
+    define resource_type: [resource_type]
 
-    # Computed permissions - inherit entirely from parent party
-    # can_write inherits from party, plus client_services can write notes
-    define can_write: can_write from party or client_services from party
-    define can_read: can_read from party
-
-type bidding_agent
-  relations
-    # Parent party relation - bidding agents belong to parties
-    define party: [party]
-
-    # Computed permissions - inherit from party with special role access
-    # RBAC: bids can write, marketplace can read
-    define can_write: can_write from party or bids from party
-    define can_read: can_read from party or marketplace from party or bids from party
+    # Inherit from party + type-specific grants (client_services can write)
+    define can_write: can_write from party or writer from resource_type
+    define can_read: can_read from party or reader from resource_type
 
 type phone
   relations
-    # Parent party relation - phones belong to parties
+    define party: [party]
+    define resource_type: [resource_type]
+
+    # Inherit from party + type-specific grants (client_services can write)
+    define can_write: can_write from party or writer from resource_type
+    define can_read: can_read from party or reader from resource_type
+
+type bidding_agent
+  relations
+    define party: [party]
+    define resource_type: [resource_type]
+
+    # Inherit from party + type-specific grants (bids can write, marketplace can read)
+    define can_write: can_write from party or writer from resource_type
+    define can_read: can_read from party or reader from resource_type
+
+type party_alias
+  relations
     define party: [party]
 
-    # Computed permissions - inherit entirely from parent party
-    # can_write inherits from party, plus client_services can write phones
-    define can_write: can_write from party or client_services from party
+    # Pure inheritance from parent party
+    define can_write: can_write from party
     define can_read: can_read from party
 
 # ------------------------------------------------------------------------------
-# FIELD GROUP TYPES - Sensitivity-based field access control
+# FIELD-LEVEL PERMISSIONS - Sensitivity tiers
 # ------------------------------------------------------------------------------
 
-# Party field groups
 type party_public_fields
   relations
-    define parent: [party]
-    # Public fields are readable by anyone who can read the party
-    define can_read: can_read from parent
+    define party: [party]
+    define resource_type: [resource_type]
+
+    # admin/super_admin can write via resource_type, others inherit read from party
+    define can_write: writer from resource_type or can_write from party
+    define can_read: can_write or can_read from party
 
 type party_standard_fields
   relations
-    define parent: [party]
-    define super_admin: [role#member]
-    define business_getter: [role#member]
-    define service_read_write_all: [role#member]
+    define party: [party]
+    define resource_type: [resource_type]
 
-    # can_write implies can_read
-    define can_write: super_admin or service_read_write_all or owner from parent
-    define can_read: business_getter or can_write
+    # business_getter+ can read, super_admin can write, owner inherits from party
+    define can_write: writer from resource_type or can_write from party
+    define can_read: reader from resource_type or can_write
 
 type party_sensitive_fields
   relations
-    define parent: [party]
-    define super_admin: [role#member]
-    define service_read_write_all: [role#member]
+    define party: [party]
+    define resource_type: [resource_type]
 
-    # Only super admins and service accounts can access sensitive fields
-    # can_write implies can_read
-    define can_write: super_admin or service_read_write_all
-    define can_read: can_write
-
+    # Only super_admin can read/write via global grant
+    # restricted_writer on party can also access (for confidential parties)
+    define can_write: writer from resource_type or restricted_writer from party
+    define can_read: can_write or restricted_reader from party
 
 # ------------------------------------------------------------------------------
-# MESSAGE TYPE INHERITANCE - Request/Response types inherit from model types
+# MESSAGE TYPE INHERITANCE - Requests derive from models
 # ------------------------------------------------------------------------------
 
 type add_party_alias_request
   relations
-    # Derives permissions from the party_alias model type
-    define derives_from: [party_alias]
+    define party_alias: [party_alias]
 
-    # Inherit write permission from the model type (can_write implies can_read)
-    define can_write: can_write from derives_from
+    # Whoever can write the party_alias can submit this request
+    define can_write: can_write from party_alias
     define can_read: can_write
 
 type get_party_request
   relations
-    # Derives permissions from the party model type
-    define derives_from: [party]
+    define party: [party]
 
-    # Inherit read permission from the model type
-    define can_read: can_read from derives_from
+    # Whoever can read the party can submit this request
+    define can_read: can_read from party
 
 # ------------------------------------------------------------------------------
-# ABAC CONDITIONS (for future enhancement)
+# ABAC CONDITIONS
 # ------------------------------------------------------------------------------
-# Note: OpenFGA supports conditional relationships using CEL expressions
-# These would be added in a future iteration to handle:
-# - condition is_confidential(confidential: bool) { confidential == false }
-# - condition is_on_team(user_team_id: string, party_team_id: string)
-#   { user_team_id == party_team_id }
-# - condition is_joint_owner(user_id: string, owner_ids: list<string>)
-#   { user_id in owner_ids }
-#
-# For POC, ABAC rules are handled via explicit tuple assignments
-# ------------------------------------------------------------------------------
+
+# Evaluated at check time. Application passes context: {is_restricted: true/false}
+# For restricted parties, pass is_restricted=true to block global role grants.
+condition is_not_restricted(is_restricted: bool) {
+  is_restricted == false
+}
+
+# Temporal access - grants expire after a certain time
+# Application passes context: {current_time: "2026-04-29T12:00:00Z"}
+# Tuple includes condition context: {expiry: "2026-05-01T00:00:00Z"}
+condition is_not_expired(current_time: timestamp, expiry: timestamp) {
+  current_time < expiry
+}

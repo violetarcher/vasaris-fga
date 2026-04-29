@@ -7,11 +7,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import { PERSONAS, SAMPLE_PARTIES, PARTY_FIELD_GROUPS } from '../../lib/fga-client';
-import { checkPermission, getCheckExplanation } from '../../lib/fga-api';
+import { checkPermission, getCheckExplanation, getUserRelations } from '../../lib/fga-api';
 import type { FGALog } from '../../types/fga';
 import PermissionIndicator from '../../components/PermissionIndicator';
 import FGADebugPanel from '../../components/FGADebugPanel';
 import ABACContextToggle from '../../components/ABACContextToggle';
+import PermissionDecisionTree from '../../components/PermissionDecisionTree';
 
 export default function PartyDetail() {
   const router = useRouter();
@@ -23,6 +24,15 @@ export default function PartyDetail() {
   const [loading, setLoading] = useState(true);
   const [fgaLogs, setFgaLogs] = useState<FGALog[]>([]);
   const [isRestricted, setIsRestricted] = useState(false);
+  const [showDecisionTree, setShowDecisionTree] = useState<string | null>(null);
+  const [showPartyTree, setShowPartyTree] = useState(false);
+  const [partyPermissions, setPartyPermissions] = useState<{ canRead: boolean; canWrite: boolean }>({ canRead: false, canWrite: false });
+  const [userRelations, setUserRelations] = useState<{
+    roles: string[];
+    assignedParties: string[];
+    ownedParties: string[];
+    restrictedAccess: string[];
+  } | null>(null);
 
   // Initialize isRestricted from URL query or party's confidential status
   useEffect(() => {
@@ -31,12 +41,69 @@ export default function PartyDetail() {
     }
   }, [restricted, party?.confidential]);
 
+  // Fetch actual user relations from FGA tuples (refresh when permissions are checked)
+  const refreshUserRelations = useCallback(() => {
+    if (persona?.userId) {
+      getUserRelations(persona.userId).then(setUserRelations);
+    }
+  }, [persona?.userId]);
+
+  useEffect(() => {
+    refreshUserRelations();
+  }, [refreshUserRelations]);
+
   const checkFieldPermissions = useCallback(async () => {
     if (!persona || !partyId) return;
 
     setLoading(true);
     setFgaLogs([]);
     const permissions: Record<string, { read: boolean; write: boolean }> = {};
+
+    // Include current_time for temporal access checks
+    const currentTime = new Date().toISOString();
+
+    // First check party-level permissions
+    const partyReadRequest = {
+      user: persona.userId,
+      relation: 'can_read',
+      object: `party:${partyId}`,
+      context: { is_restricted: isRestricted, current_time: currentTime },
+    };
+    const partyWriteRequest = {
+      user: persona.userId,
+      relation: 'can_write',
+      object: `party:${partyId}`,
+      context: { is_restricted: isRestricted, current_time: currentTime },
+    };
+
+    const partyReadResponse = await checkPermission(partyReadRequest);
+    const partyWriteResponse = await checkPermission(partyWriteRequest);
+
+    setPartyPermissions({
+      canRead: partyReadResponse.allowed,
+      canWrite: partyWriteResponse.allowed,
+    });
+
+    // Log party checks
+    setFgaLogs((prev) => [
+      ...prev,
+      {
+        timestamp: new Date(),
+        type: 'check',
+        request: partyReadRequest,
+        response: partyReadResponse,
+        latency: partyReadResponse.latency || 0,
+        explanation: getCheckExplanation(partyReadRequest),
+      },
+      {
+        timestamp: new Date(),
+        type: 'check',
+        request: partyWriteRequest,
+        response: partyWriteResponse,
+        latency: partyWriteResponse.latency || 0,
+        explanation: getCheckExplanation(partyWriteRequest),
+      },
+    ]);
 
     // Check access to each field group
     for (const group of PARTY_FIELD_GROUPS) {
@@ -47,14 +114,14 @@ export default function PartyDetail() {
         user: persona.userId,
         relation: 'can_read',
         object: objectId,
-        context: { is_restricted: isRestricted },
+        context: { is_restricted: isRestricted, current_time: currentTime },
       };
 
       const writeRequest = {
         user: persona.userId,
         relation: 'can_write',
         object: objectId,
-        context: { is_restricted: isRestricted },
+        context: { is_restricted: isRestricted, current_time: currentTime },
       };
 
       const readResponse = await checkPermission(readRequest);
@@ -94,8 +161,9 @@ export default function PartyDetail() {
   useEffect(() => {
     if (persona && partyId) {
       checkFieldPermissions();
+      refreshUserRelations(); // Also refresh user relations when permissions are checked
     }
-  }, [checkFieldPermissions, persona, partyId]);
+  }, [checkFieldPermissions, persona, partyId, refreshUserRelations]);
 
   const handleContextToggle = (value: boolean) => {
     setIsRestricted(value);
@@ -205,8 +273,9 @@ export default function PartyDetail() {
                 backgroundColor: 'white',
                 padding: '24px',
                 borderRadius: '12px',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                boxShadow: partyPermissions.canWrite ? '0 4px 12px rgba(16, 185, 129, 0.15)' : '0 2px 4px rgba(0,0,0,0.1)',
                 marginBottom: '24px',
+                border: `2px solid ${partyPermissions.canWrite ? '#10b981' : 'transparent'}`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', marginBottom: '16px' }}>
@@ -225,13 +294,91 @@ export default function PartyDetail() {
                 >
                   {party.type === 'Individual' ? '👤' : '🏢'}
                 </div>
-                <div>
+                <div style={{ flex: 1 }}>
                   <h2 style={{ margin: 0, fontSize: '28px', fontWeight: '700' }}>{party.name}</h2>
                   <p style={{ margin: '4px 0 0 0', color: '#6b7280' }}>
                     {party.type}
                     {party.confidential && ' (Confidential)'}
                   </p>
                 </div>
+                {/* Party permission badges */}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <span
+                    style={{
+                      padding: '6px 12px',
+                      backgroundColor: '#dbeafe',
+                      color: '#1e40af',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      fontWeight: '600',
+                    }}
+                  >
+                    👁️ Read
+                  </span>
+                  {partyPermissions.canWrite ? (
+                    <span
+                      style={{
+                        padding: '6px 12px',
+                        backgroundColor: '#d1fae5',
+                        color: '#065f46',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                      }}
+                    >
+                      ✏️ Write
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        padding: '6px 12px',
+                        backgroundColor: '#f3f4f6',
+                        color: '#9ca3af',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                      }}
+                    >
+                      🚫 Read-only
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Party Decision Tree Toggle */}
+              <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e5e7eb' }}>
+                <button
+                  onClick={() => setShowPartyTree(!showPartyTree)}
+                  style={{
+                    padding: '8px 12px',
+                    backgroundColor: showPartyTree ? '#3b82f6' : '#f3f4f6',
+                    color: showPartyTree ? '#ffffff' : '#374151',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    fontWeight: '500',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <span>🌳</span>
+                  {showPartyTree ? 'Hide' : 'Show'} Party Permission Decision Tree
+                </button>
+
+                {showPartyTree && (
+                  <div style={{ marginTop: '16px' }}>
+                    <PermissionDecisionTree
+                      user={persona.userId}
+                      relation={partyPermissions.canWrite ? 'can_write' : 'can_read'}
+                      object={`party:${partyId}`}
+                      context={{ is_restricted: isRestricted }}
+                      checkResult={partyPermissions.canWrite || partyPermissions.canRead}
+                      userRelations={userRelations || undefined}
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -241,6 +388,10 @@ export default function PartyDetail() {
               const canRead = perms?.read || false;
               const canWrite = perms?.write || false;
 
+              // Determine border color: green if writable, red if no read, transparent otherwise
+              const borderColor = !canRead ? '#fca5a5' : canWrite ? '#10b981' : 'transparent';
+              const headerBorderColor = canWrite ? '#10b981' : '#e5e7eb';
+
               return (
                 <div
                   key={group.id}
@@ -248,10 +399,10 @@ export default function PartyDetail() {
                     backgroundColor: 'white',
                     padding: '24px',
                     borderRadius: '12px',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                    boxShadow: canWrite ? '0 4px 12px rgba(16, 185, 129, 0.15)' : '0 2px 4px rgba(0,0,0,0.1)',
                     marginBottom: '24px',
                     opacity: canRead ? 1 : 0.6,
-                    border: canRead ? '2px solid transparent' : '2px solid #fca5a5',
+                    border: `2px solid ${borderColor}`,
                   }}
                 >
                   <div
@@ -261,12 +412,28 @@ export default function PartyDetail() {
                       alignItems: 'center',
                       marginBottom: '16px',
                       paddingBottom: '16px',
-                      borderBottom: '2px solid #e5e7eb',
+                      borderBottom: `2px solid ${headerBorderColor}`,
                     }}
                   >
-                    <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600' }}>
-                      {group.name}
-                    </h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600' }}>
+                        {group.name}
+                      </h3>
+                      {canWrite && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            padding: '4px 8px',
+                            backgroundColor: '#d1fae5',
+                            color: '#065f46',
+                            borderRadius: '4px',
+                            fontWeight: '600',
+                          }}
+                        >
+                          ✏️ Editable
+                        </span>
+                      )}
+                    </div>
                     <PermissionIndicator
                       canRead={canRead}
                       canWrite={canWrite}
@@ -280,28 +447,60 @@ export default function PartyDetail() {
                         key={field}
                         style={{
                           padding: '12px',
-                          backgroundColor: canRead ? '#f9fafb' : '#fee2e2',
+                          backgroundColor: !canRead ? '#fee2e2' : canWrite ? '#ffffff' : '#f9fafb',
                           borderRadius: '8px',
-                          border: `2px solid ${canRead ? '#e5e7eb' : '#fca5a5'}`,
+                          border: `2px solid ${!canRead ? '#fca5a5' : canWrite ? '#10b981' : '#e5e7eb'}`,
+                          position: 'relative',
                         }}
                       >
                         <div
                           style={{
-                            fontSize: '12px',
-                            color: '#6b7280',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
                             marginBottom: '4px',
-                            fontWeight: '500',
                           }}
                         >
-                          {field}
-                        </div>
-                        <div style={{ fontSize: '14px', fontWeight: '600' }}>
-                          {canRead ? (
-                            <span>{getSampleFieldValue(field, party.id)}</span>
-                          ) : (
-                            <span style={{ color: '#ef4444' }}>🔒 Restricted</span>
+                          <span
+                            style={{
+                              fontSize: '12px',
+                              color: '#6b7280',
+                              fontWeight: '500',
+                            }}
+                          >
+                            {field}
+                          </span>
+                          {canWrite && (
+                            <span style={{ fontSize: '14px', color: '#10b981' }}>✏️</span>
                           )}
                         </div>
+                        {canRead ? (
+                          canWrite ? (
+                            // Editable field - looks like an input
+                            <div
+                              style={{
+                                padding: '8px 10px',
+                                backgroundColor: '#f0fdf4',
+                                border: '1px solid #86efac',
+                                borderRadius: '4px',
+                                fontSize: '14px',
+                                fontWeight: '500',
+                                cursor: 'text',
+                              }}
+                            >
+                              {getSampleFieldValue(field, party.id)}
+                            </div>
+                          ) : (
+                            // Read-only field
+                            <div style={{ fontSize: '14px', fontWeight: '600', color: '#374151' }}>
+                              {getSampleFieldValue(field, party.id)}
+                            </div>
+                          )
+                        ) : (
+                          <div style={{ fontSize: '14px', fontWeight: '600', color: '#ef4444' }}>
+                            🔒 Restricted
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -321,6 +520,85 @@ export default function PartyDetail() {
                       {isRestricted && (
                         <span> Try toggling off "is_restricted" to see if global grants would apply.</span>
                       )}
+                    </div>
+                  )}
+
+                  {canRead && canWrite && (
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        padding: '12px',
+                        backgroundColor: '#d1fae5',
+                        borderRadius: '8px',
+                        color: '#065f46',
+                        fontSize: '13px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ fontSize: '16px' }}>✏️</span>
+                      <span>You have <strong>write access</strong> to these fields. Changes would be saved to the system.</span>
+                    </div>
+                  )}
+
+                  {canRead && !canWrite && (
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        padding: '12px',
+                        backgroundColor: '#f3f4f6',
+                        borderRadius: '8px',
+                        color: '#6b7280',
+                        fontSize: '13px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ fontSize: '16px' }}>👁️</span>
+                      <span>You have <strong>read-only access</strong> to these fields.</span>
+                    </div>
+                  )}
+
+                  {/* Decision Tree Toggle */}
+                  <div style={{ marginTop: '12px' }}>
+                    <button
+                      onClick={() =>
+                        setShowDecisionTree(
+                          showDecisionTree === group.sensitivity ? null : group.sensitivity
+                        )
+                      }
+                      style={{
+                        padding: '8px 12px',
+                        backgroundColor: showDecisionTree === group.sensitivity ? '#3b82f6' : '#f3f4f6',
+                        color: showDecisionTree === group.sensitivity ? '#ffffff' : '#374151',
+                        border: 'none',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        fontWeight: '500',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <span>🌳</span>
+                      {showDecisionTree === group.sensitivity ? 'Hide' : 'Show'} Decision Tree
+                    </button>
+                  </div>
+
+                  {/* Decision Tree */}
+                  {showDecisionTree === group.sensitivity && (
+                    <div style={{ marginTop: '16px' }}>
+                      <PermissionDecisionTree
+                        user={persona.userId}
+                        relation={canWrite ? 'can_write' : 'can_read'}
+                        object={`party_${group.sensitivity}_fields:${partyId}`}
+                        context={{ is_restricted: isRestricted }}
+                        checkResult={canRead || canWrite}
+                        userRelations={userRelations || undefined}
+                      />
                     </div>
                   )}
                 </div>

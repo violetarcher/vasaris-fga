@@ -8,7 +8,36 @@ import type { TestScenario, TestCheck } from '../types/fga';
 // Pre-defined test scenarios matching store.fga.yaml
 export const TEST_SCENARIOS: TestScenario[] = [
   {
-    name: '1. RBAC - Roles grant access via resource_type',
+    name: '1. Assignee - Employee assigned to specific parties',
+    checks: [
+      {
+        user: 'user:alice',
+        object: 'party:acme-corp',
+        context: { is_restricted: false },
+        assertions: { can_read: true, can_write: true },
+      },
+      {
+        user: 'user:alice',
+        object: 'party:tech-startup',
+        context: { is_restricted: false },
+        assertions: { can_read: true, can_write: false },
+      },
+      {
+        user: 'user:dana',
+        object: 'party:tech-startup',
+        context: { is_restricted: false },
+        assertions: { can_read: true, can_write: true },
+      },
+      {
+        user: 'user:dana',
+        object: 'bidding_agent:ba-tech-001',
+        context: { is_restricted: false },
+        assertions: { can_read: true, can_write: true },
+      },
+    ],
+  },
+  {
+    name: '2. RBAC - Global role grants via resource_type',
     checks: [
       {
         user: 'user:charlie',
@@ -18,7 +47,7 @@ export const TEST_SCENARIOS: TestScenario[] = [
       },
       {
         user: 'user:alice',
-        object: 'party:acme-corp',
+        object: 'party:tech-startup',
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: false },
       },
@@ -28,32 +57,26 @@ export const TEST_SCENARIOS: TestScenario[] = [
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: true },
       },
-      {
-        user: 'user:dana',
-        object: 'party:acme-corp',
-        context: { is_restricted: false },
-        assertions: { can_read: true, can_write: false },
-      },
     ],
   },
   {
-    name: '2. ReBAC - Customer self-access',
+    name: '3. ReBAC - Customer self-access (portal)',
     checks: [
       {
         user: 'user:bob',
-        object: 'party:bob-party',
+        object: 'party:globex-portal',
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: true },
       },
       {
         user: 'user:bob',
-        object: 'note:note-bob-001',
+        object: 'note:note-globex-001',
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: true },
       },
       {
         user: 'user:bob',
-        object: 'phone:phone-bob-001',
+        object: 'phone:phone-globex-001',
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: true },
       },
@@ -66,14 +89,8 @@ export const TEST_SCENARIOS: TestScenario[] = [
     ],
   },
   {
-    name: '3. ABAC - Restricted parties block global grants',
+    name: '4. ABAC - Restricted parties block global grants',
     checks: [
-      {
-        user: 'user:alice',
-        object: 'party:acme-corp',
-        context: { is_restricted: false },
-        assertions: { can_read: true },
-      },
       {
         user: 'user:alice',
         object: 'party:confidential-client',
@@ -84,12 +101,36 @@ export const TEST_SCENARIOS: TestScenario[] = [
         user: 'user:charlie',
         object: 'party:confidential-client',
         context: { is_restricted: true },
+        assertions: { can_read: true, can_write: true },
+      },
+      {
+        user: 'user:charlie',
+        object: 'party_public_fields:confidential-client',
+        context: { is_restricted: true },
         assertions: { can_read: true },
+      },
+      {
+        user: 'user:charlie',
+        object: 'party_standard_fields:confidential-client',
+        context: { is_restricted: true },
+        assertions: { can_read: true, can_write: true },
+      },
+      {
+        user: 'user:charlie',
+        object: 'party_sensitive_fields:confidential-client',
+        context: { is_restricted: true },
+        assertions: { can_read: true, can_write: true },
+      },
+      {
+        user: 'user:alice',
+        object: 'party_standard_fields:confidential-client',
+        context: { is_restricted: true },
+        assertions: { can_read: false },
       },
     ],
   },
   {
-    name: '4. Field-level - Sensitivity tiers',
+    name: '5. Field-level - Sensitivity tiers',
     checks: [
       {
         user: 'user:alice',
@@ -101,7 +142,7 @@ export const TEST_SCENARIOS: TestScenario[] = [
         user: 'user:alice',
         object: 'party_standard_fields:acme-corp',
         context: { is_restricted: false },
-        assertions: { can_read: true, can_write: false },
+        assertions: { can_read: true, can_write: true },
       },
       {
         user: 'user:alice',
@@ -117,14 +158,14 @@ export const TEST_SCENARIOS: TestScenario[] = [
       },
       {
         user: 'user:bob',
-        object: 'party_standard_fields:bob-party',
+        object: 'party_standard_fields:globex-portal',
         context: { is_restricted: false },
         assertions: { can_read: true, can_write: true },
       },
     ],
   },
   {
-    name: '5. Child objects - Type-specific grants',
+    name: '6. Child objects - Type-specific grants',
     checks: [
       {
         user: 'user:eve',
@@ -147,7 +188,7 @@ export const TEST_SCENARIOS: TestScenario[] = [
     ],
   },
   {
-    name: '6. Message inheritance - Requests derive from models',
+    name: '7. Message inheritance - Requests derive from models',
     checks: [
       {
         user: 'user:alice',
@@ -159,7 +200,7 @@ export const TEST_SCENARIOS: TestScenario[] = [
         user: 'user:alice',
         object: 'add_party_alias_request:req-001',
         context: { is_restricted: false },
-        assertions: { can_write: false },
+        assertions: { can_write: true },
       },
       {
         user: 'user:charlie',
@@ -170,7 +211,7 @@ export const TEST_SCENARIOS: TestScenario[] = [
     ],
   },
   {
-    name: '7. Negative tests - Permission boundaries',
+    name: '8. Negative tests - Permission boundaries',
     checks: [
       {
         user: 'user:bob',

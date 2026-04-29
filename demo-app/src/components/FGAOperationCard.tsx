@@ -91,15 +91,27 @@ export default function FGAOperationCard({ log, index }: FGAOperationCardProps) 
   const hasContext = log.request.context && Object.keys(log.request.context).length > 0;
   const hasContextualTuples = log.request.contextualTuples && log.request.contextualTuples.length > 0;
 
+  // For check operations, determine the result color for background tint
+  const isCheck = log.type === 'check';
+  const isAllowed = isCheck && log.response.allowed;
+  const isDenied = isCheck && !log.response.allowed;
+
+  // Background with subtle tint based on result
+  const cardBackground = isAllowed
+    ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, #374151 15%)'
+    : isDenied
+      ? 'linear-gradient(90deg, rgba(239, 68, 68, 0.15) 0%, #374151 15%)'
+      : '#374151';
+
   return (
     <div
       style={{
         marginBottom: '8px',
         padding: '12px',
-        backgroundColor: '#374151',
+        background: cardBackground,
         borderRadius: '8px',
         fontSize: '13px',
-        borderLeft: `4px solid ${getTypeColor(log.type)}`,
+        borderLeft: `4px solid ${isCheck ? (isAllowed ? '#10b981' : '#ef4444') : getTypeColor(log.type)}`,
       }}
     >
       {/* Header Row */}
@@ -112,6 +124,25 @@ export default function FGAOperationCard({ log, index }: FGAOperationCardProps) 
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* Result icon for check operations */}
+          {isCheck && (
+            <span
+              style={{
+                fontSize: '16px',
+                width: '24px',
+                height: '24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: '50%',
+                backgroundColor: isAllowed ? '#10b981' : '#ef4444',
+                color: '#fff',
+                fontWeight: 'bold',
+              }}
+            >
+              {isAllowed ? '✓' : '✗'}
+            </span>
+          )}
           <span
             style={{
               fontSize: '10px',

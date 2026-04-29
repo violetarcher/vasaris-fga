@@ -20,6 +20,7 @@ interface FGADebugPanelProps {
 export default function FGADebugPanel({ logs, onClear, context }: FGADebugPanelProps) {
   const [expanded, setExpanded] = useState(false);
   const [filterType, setFilterType] = useState<string | null>(null);
+  const [compactView, setCompactView] = useState(false);
 
   if (logs.length === 0) {
     return null;
@@ -176,24 +177,44 @@ export default function FGADebugPanel({ logs, onClear, context }: FGADebugPanelP
               padding: '8px 16px',
               borderBottom: '1px solid #374151',
               display: 'flex',
-              gap: '8px',
+              justifyContent: 'space-between',
+              alignItems: 'center',
             }}
           >
-            <span style={{ fontSize: '12px', color: '#9ca3af', marginRight: '8px' }}>
-              Filter:
-            </span>
-            {[
-              { value: null, label: 'All' },
-              { value: 'check', label: 'Checks' },
-              { value: 'write', label: 'Writes' },
-              { value: 'delete', label: 'Deletes' },
-            ].map((opt) => (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: '#9ca3af', marginRight: '8px' }}>
+                Filter:
+              </span>
+              {[
+                { value: null, label: 'All' },
+                { value: 'check', label: 'Checks' },
+                { value: 'write', label: 'Writes' },
+                { value: 'delete', label: 'Deletes' },
+              ].map((opt) => (
+                <button
+                  key={opt.value || 'all'}
+                  onClick={() => setFilterType(opt.value)}
+                  style={{
+                    padding: '2px 10px',
+                    backgroundColor: filterType === opt.value ? '#3b82f6' : '#4b5563',
+                    border: 'none',
+                    borderRadius: '4px',
+                    color: '#f9fafb',
+                    cursor: 'pointer',
+                    fontSize: '11px',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <span style={{ fontSize: '12px', color: '#9ca3af' }}>View:</span>
               <button
-                key={opt.value || 'all'}
-                onClick={() => setFilterType(opt.value)}
+                onClick={() => setCompactView(true)}
                 style={{
                   padding: '2px 10px',
-                  backgroundColor: filterType === opt.value ? '#3b82f6' : '#4b5563',
+                  backgroundColor: compactView ? '#3b82f6' : '#4b5563',
                   border: 'none',
                   borderRadius: '4px',
                   color: '#f9fafb',
@@ -201,9 +222,23 @@ export default function FGADebugPanel({ logs, onClear, context }: FGADebugPanelP
                   fontSize: '11px',
                 }}
               >
-                {opt.label}
+                Compact
               </button>
-            ))}
+              <button
+                onClick={() => setCompactView(false)}
+                style={{
+                  padding: '2px 10px',
+                  backgroundColor: !compactView ? '#3b82f6' : '#4b5563',
+                  border: 'none',
+                  borderRadius: '4px',
+                  color: '#f9fafb',
+                  cursor: 'pointer',
+                  fontSize: '11px',
+                }}
+              >
+                Detailed
+              </button>
+            </div>
           </div>
 
           {/* Logs */}
@@ -218,7 +253,124 @@ export default function FGADebugPanel({ logs, onClear, context }: FGADebugPanelP
               <div style={{ textAlign: 'center', color: '#6b7280', padding: '24px' }}>
                 No operations match the current filter
               </div>
+            ) : compactView ? (
+              /* Compact View - Grid of results */
+              <div>
+                {/* Table Header */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '32px 70px 100px 90px 1fr 80px 50px',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    backgroundColor: '#1f2937',
+                    borderRadius: '4px',
+                    marginBottom: '4px',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    color: '#9ca3af',
+                  }}
+                >
+                  <span></span>
+                  <span>Type</span>
+                  <span>User</span>
+                  <span>Relation</span>
+                  <span>Object</span>
+                  <span>Result</span>
+                  <span>Time</span>
+                </div>
+                {/* Rows */}
+                {filteredLogs.map((log, index) => {
+                  const isCheck = log.type === 'check';
+                  const isAllowed = isCheck && log.response.allowed;
+                  const isDenied = isCheck && !log.response.allowed;
+                  const rowBg = isAllowed
+                    ? 'rgba(16, 185, 129, 0.1)'
+                    : isDenied
+                      ? 'rgba(239, 68, 68, 0.1)'
+                      : 'transparent';
+
+                  return (
+                    <div
+                      key={index}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '32px 70px 100px 90px 1fr 80px 50px',
+                        gap: '8px',
+                        padding: '6px 12px',
+                        backgroundColor: rowBg,
+                        borderRadius: '4px',
+                        marginBottom: '2px',
+                        fontSize: '12px',
+                        alignItems: 'center',
+                        borderLeft: `3px solid ${isCheck ? (isAllowed ? '#10b981' : '#ef4444') : '#60a5fa'}`,
+                      }}
+                    >
+                      {/* Result Icon */}
+                      <span>
+                        {isCheck && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '20px',
+                              height: '20px',
+                              borderRadius: '50%',
+                              backgroundColor: isAllowed ? '#10b981' : '#ef4444',
+                              color: '#fff',
+                              fontSize: '12px',
+                              fontWeight: 'bold',
+                            }}
+                          >
+                            {isAllowed ? '✓' : '✗'}
+                          </span>
+                        )}
+                      </span>
+                      {/* Type */}
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: '600',
+                          padding: '2px 6px',
+                          backgroundColor: log.type === 'check' ? '#60a5fa' : log.type === 'write' ? '#34d399' : '#f87171',
+                          color: '#1f2937',
+                          borderRadius: '4px',
+                          textAlign: 'center',
+                        }}
+                      >
+                        {log.type.toUpperCase()}
+                      </span>
+                      {/* User */}
+                      <span style={{ fontFamily: 'monospace', color: '#fbbf24', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {log.request.user?.replace('user:', '')}
+                      </span>
+                      {/* Relation */}
+                      <span style={{ fontFamily: 'monospace', color: '#a78bfa', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {log.request.relation || '-'}
+                      </span>
+                      {/* Object */}
+                      <span style={{ fontFamily: 'monospace', color: '#34d399', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {log.request.object}
+                      </span>
+                      {/* Result */}
+                      <span style={{ fontWeight: '600', color: isAllowed ? '#10b981' : isDenied ? '#ef4444' : '#9ca3af' }}>
+                        {isCheck
+                          ? (isAllowed ? 'ALLOWED' : 'DENIED')
+                          : log.response.success
+                            ? 'SUCCESS'
+                            : 'FAILED'}
+                      </span>
+                      {/* Time */}
+                      <span style={{ color: '#6b7280', fontSize: '11px' }}>
+                        {log.latency}ms
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
+              /* Detailed View - Full Cards */
               filteredLogs.map((log, index) => (
                 <FGAOperationCard
                   key={index}

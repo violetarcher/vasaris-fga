@@ -18,6 +18,7 @@ export default function Dashboard() {
   const persona = personaId ? PERSONAS[personaId as string] : PERSONAS.alice;
 
   const [accessibleParties, setAccessibleParties] = useState<any[]>([]);
+  const [partyPermissions, setPartyPermissions] = useState<Record<string, { canRead: boolean; canWrite: boolean }>>({});
   const [loading, setLoading] = useState(true);
   const [fgaLogs, setFgaLogs] = useState<FGALog[]>([]);
   const [isRestricted, setIsRestricted] = useState(false);
@@ -28,39 +29,73 @@ export default function Dashboard() {
     setLoading(true);
     setFgaLogs([]);
     const results = [];
+    const permissions: Record<string, { canRead: boolean; canWrite: boolean }> = {};
 
     for (const party of SAMPLE_PARTIES) {
       // For confidential parties, use is_restricted=true context
       // For normal parties, use the toggle state
       const contextValue = party.confidential ? true : isRestricted;
 
-      const request = {
+      // Include current_time for temporal access checks
+      const currentTime = new Date().toISOString();
+
+      // Check can_read
+      const readRequest = {
         user: persona.userId,
         relation: 'can_read',
         object: `party:${party.id}`,
-        context: { is_restricted: contextValue },
+        context: { is_restricted: contextValue, current_time: currentTime },
       };
 
-      const response = await checkPermission(request);
+      const readResponse = await checkPermission(readRequest);
 
-      // Log the check
+      // Log the read check
       setFgaLogs((prev) => [
         ...prev,
         {
           timestamp: new Date(),
           type: 'check',
-          request,
-          response,
-          latency: response.latency || 0,
-          explanation: getCheckExplanation(request),
+          request: readRequest,
+          response: readResponse,
+          latency: readResponse.latency || 0,
+          explanation: getCheckExplanation(readRequest),
         },
       ]);
 
-      if (response.allowed) {
+      // Check can_write
+      const writeRequest = {
+        user: persona.userId,
+        relation: 'can_write',
+        object: `party:${party.id}`,
+        context: { is_restricted: contextValue, current_time: currentTime },
+      };
+
+      const writeResponse = await checkPermission(writeRequest);
+
+      // Log the write check
+      setFgaLogs((prev) => [
+        ...prev,
+        {
+          timestamp: new Date(),
+          type: 'check',
+          request: writeRequest,
+          response: writeResponse,
+          latency: writeResponse.latency || 0,
+          explanation: getCheckExplanation(writeRequest),
+        },
+      ]);
+
+      permissions[party.id] = {
+        canRead: readResponse.allowed,
+        canWrite: writeResponse.allowed,
+      };
+
+      if (readResponse.allowed) {
         results.push(party);
       }
     }
 
+    setPartyPermissions(permissions);
     setAccessibleParties(results);
     setLoading(false);
   }, [persona, isRestricted]);
@@ -195,86 +230,140 @@ export default function Dashboard() {
                   gap: '24px',
                 }}
               >
-                {accessibleParties.map((party) => (
-                  <div
-                    key={party.id}
-                    onClick={() => handlePartyClick(party.id)}
-                    style={{
-                      backgroundColor: 'white',
-                      padding: '24px',
-                      borderRadius: '12px',
-                      boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s',
-                      border: '2px solid transparent',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = 'translateY(-4px)';
-                      e.currentTarget.style.boxShadow = '0 8px 12px rgba(0,0,0,0.15)';
-                      e.currentTarget.style.borderColor = persona.color;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.transform = 'translateY(0)';
-                      e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
-                      e.currentTarget.style.borderColor = 'transparent';
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                      <div
-                        style={{
-                          width: '40px',
-                          height: '40px',
-                          borderRadius: '50%',
-                          backgroundColor: `${persona.color}20`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          marginRight: '12px',
-                          fontSize: '20px',
-                        }}
-                      >
-                        {party.type === 'Individual' ? '👤' : '🏢'}
+                {accessibleParties.map((party) => {
+                  const perms = partyPermissions[party.id] || { canRead: false, canWrite: false };
+                  return (
+                    <div
+                      key={party.id}
+                      onClick={() => handlePartyClick(party.id)}
+                      style={{
+                        backgroundColor: 'white',
+                        padding: '24px',
+                        borderRadius: '12px',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s',
+                        border: `2px solid ${perms.canWrite ? '#10b981' : 'transparent'}`,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.transform = 'translateY(-4px)';
+                        e.currentTarget.style.boxShadow = '0 8px 12px rgba(0,0,0,0.15)';
+                        if (!perms.canWrite) e.currentTarget.style.borderColor = persona.color;
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.transform = 'translateY(0)';
+                        e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
+                        if (!perms.canWrite) e.currentTarget.style.borderColor = 'transparent';
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
+                        <div
+                          style={{
+                            width: '40px',
+                            height: '40px',
+                            borderRadius: '50%',
+                            backgroundColor: `${persona.color}20`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: '12px',
+                            fontSize: '20px',
+                          }}
+                        >
+                          {party.type === 'Individual' ? '👤' : '🏢'}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>
+                            {party.name}
+                          </h3>
+                          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
+                            {party.type}
+                          </p>
+                        </div>
                       </div>
-                      <div style={{ flex: 1 }}>
-                        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '600' }}>
-                          {party.name}
-                        </h3>
-                        <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
-                          {party.type}
-                        </p>
-                      </div>
-                    </div>
 
-                    {party.confidential && (
+                      {/* Permission badges */}
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                        {party.confidential && (
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              padding: '4px 8px',
+                              backgroundColor: '#fef3c7',
+                              color: '#92400e',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              fontWeight: '500',
+                            }}
+                          >
+                            🔒 Confidential
+                          </span>
+                        )}
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '4px 8px',
+                            backgroundColor: '#dbeafe',
+                            color: '#1e40af',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            fontWeight: '500',
+                          }}
+                        >
+                          👁️ Read
+                        </span>
+                        {perms.canWrite ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '4px 8px',
+                              backgroundColor: '#d1fae5',
+                              color: '#065f46',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              fontWeight: '500',
+                            }}
+                          >
+                            ✏️ Write
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '4px 8px',
+                              backgroundColor: '#f3f4f6',
+                              color: '#9ca3af',
+                              borderRadius: '4px',
+                              fontSize: '11px',
+                              fontWeight: '500',
+                            }}
+                          >
+                            🚫 Read-only
+                          </span>
+                        )}
+                      </div>
+
                       <div
                         style={{
-                          display: 'inline-block',
-                          padding: '4px 8px',
-                          backgroundColor: '#fef3c7',
-                          color: '#92400e',
-                          borderRadius: '4px',
+                          marginTop: '12px',
+                          paddingTop: '12px',
+                          borderTop: '1px solid #e5e7eb',
                           fontSize: '12px',
+                          color: persona.color,
                           fontWeight: '500',
                         }}
                       >
-                        🔒 Confidential
+                        {perms.canWrite ? '✏️ View & Edit' : '👁️ View Details'}
                       </div>
-                    )}
-
-                    <div
-                      style={{
-                        marginTop: '12px',
-                        paddingTop: '12px',
-                        borderTop: '1px solid #e5e7eb',
-                        fontSize: '12px',
-                        color: persona.color,
-                        fontWeight: '500',
-                      }}
-                    >
-                      View Details
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

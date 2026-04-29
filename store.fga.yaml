@@ -1,498 +1,650 @@
 name: CIS Permissions POC
 model_file: authorization-model.fga
 tuples:
-  # User role assignments
+  # ==========================================================================
+  # USER ROLE ASSIGNMENTS (from Okta IdP)
+  # ==========================================================================
 
-  # Alice - Employee with BUSINESS_GETTER role (Client Canvas user)
+  # Alice - Employee with BUSINESS_GETTER role
   - user: user:alice
-    relation: assignee
+    relation: member
     object: role:business_getter
   - user: user:alice
     relation: user
     object: employee:alice
 
-  # Bob - Customer who owns party:12345
-  - user: user:bob
-    relation: assignee
-    object: role:customer
+  # Bob - External customer (portal user) who owns his party record
   - user: user:bob
     relation: user
-    object: customer:12345
+    object: customer:bob-customer
 
-  # Charlie - Employee with SUPER_ADMIN role (Vasari's Admin user)
+  # Charlie - Employee with SUPER_ADMIN role (IT/system admin)
   - user: user:charlie
-    relation: assignee
+    relation: member
     object: role:super_admin
   - user: user:charlie
     relation: user
     object: employee:charlie
 
-  # Dana - Employee with BIDS and MARKETPLACE roles (Vasari's Admin user)
+  # Dana - Employee with BIDS and MARKETPLACE roles
   - user: user:dana
-    relation: assignee
+    relation: member
     object: role:bids
   - user: user:dana
-    relation: assignee
+    relation: member
     object: role:marketplace
   - user: user:dana
     relation: user
     object: employee:dana
 
-  # Eve - Employee with CLIENT_SERVICES role (Client Canvas user)
+  # Eve - Employee with CLIENT_SERVICES role
   - user: user:eve
-    relation: assignee
+    relation: member
     object: role:client_services
   - user: user:eve
     relation: user
     object: employee:eve
 
-  # Service account - SERVICE_READ_WRITE_ALL role (system access)
-  - user: user:service-account-001
+  # Frank - External contractor with time-limited access
+  # No role membership - only has temporal access to specific parties
+
+  # ==========================================================================
+  # EMPLOYEE PARTY ASSIGNMENTS (ReBAC - who manages which parties)
+  # ==========================================================================
+  # This is the primary way employees get CRUD access to specific parties.
+  # Unlike global role grants, assignee grants are NOT blocked by is_restricted.
+
+  # Alice is assigned to manage ACME Corp
+  - user: user:alice
     relation: assignee
-    object: role:service_read_write_all
-
-  # Party permissions - ACME Corp
-  - user: role:business_getter#assignee
-    relation: business_getter
-    object: party:acme-corp
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party:acme-corp
-  - user: role:bids#assignee
-    relation: bids
-    object: party:acme-corp
-  - user: role:marketplace#assignee
-    relation: marketplace
-    object: party:acme-corp
-  - user: role:client_services#assignee
-    relation: client_services
-    object: party:acme-corp
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
     object: party:acme-corp
 
-  # Party permissions - Tech Startup Inc
-  - user: role:business_getter#assignee
-    relation: business_getter
-    object: party:tech-startup-inc
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party:tech-startup-inc
-  - user: role:bids#assignee
-    relation: bids
-    object: party:tech-startup-inc
-  - user: role:marketplace#assignee
-    relation: marketplace
-    object: party:tech-startup-inc
-  - user: role:client_services#assignee
-    relation: client_services
-    object: party:tech-startup-inc
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party:tech-startup-inc
+  # Dana is assigned to manage Tech Startup (in addition to her role-based access)
+  - user: user:dana
+    relation: assignee
+    object: party:tech-startup
 
-  # Party permissions - Confidential Client A (ABAC: explicit grants only)
-  # ABAC: Only users with explicit confidential_reader grant can access
-  - user: user:charlie
-    relation: confidential_reader
-    object: party:confidential-client-a
-  # Super admin still has write access
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party:confidential-client-a
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party:confidential-client-a
+  # ==========================================================================
+  # TEMPORAL ACCESS (time-limited grants)
+  # ==========================================================================
+  # Frank has temp_reader access to Tech Startup that expires on 2026-06-01
+  # Application must pass current_time in context to evaluate expiry
+  - user: user:frank
+    relation: temp_reader
+    object: party:tech-startup
+    condition:
+      name: is_not_expired
+      context:
+        expiry: "2026-06-01T00:00:00Z"
 
-  # Customer ownership - Bob owns party:12345
-  - user: customer:12345
+  # ==========================================================================
+  # GLOBAL ROLE GRANTS - Roles → resource_type permissions (with condition)
+  # ==========================================================================
+  # These provide baseline access that can be blocked by is_restricted condition.
+  # Use for system-wide roles like super_admin, not day-to-day party management.
+
+  # super_admin: rw on all parties and fields (system admin, emergency access)
+  - user: role:super_admin#member
+    relation: writer
+    object: resource_type:party
+    condition:
+      name: is_not_restricted
+  - user: role:super_admin#member
+    relation: writer
+    object: resource_type:party_public_fields
+    condition:
+      name: is_not_restricted
+  - user: role:super_admin#member
+    relation: writer
+    object: resource_type:party_standard_fields
+    condition:
+      name: is_not_restricted
+  - user: role:super_admin#member
+    relation: writer
+    object: resource_type:party_sensitive_fields
+    condition:
+      name: is_not_restricted
+
+  # admin: rw on public fields only (new role for demo)
+  - user: role:admin#member
+    relation: writer
+    object: resource_type:party_public_fields
+    condition:
+      name: is_not_restricted
+
+  # business_getter: r on parties and standard fields (for parties they can see)
+  - user: role:business_getter#member
+    relation: reader
+    object: resource_type:party
+    condition:
+      name: is_not_restricted
+  - user: role:business_getter#member
+    relation: reader
+    object: resource_type:party_standard_fields
+    condition:
+      name: is_not_restricted
+
+  # bids: r on parties, rw on bidding_agent
+  - user: role:bids#member
+    relation: reader
+    object: resource_type:party
+    condition:
+      name: is_not_restricted
+  - user: role:bids#member
+    relation: writer
+    object: resource_type:bidding_agent
+    condition:
+      name: is_not_restricted
+
+  # marketplace: r on parties and bidding_agent
+  - user: role:marketplace#member
+    relation: reader
+    object: resource_type:party
+    condition:
+      name: is_not_restricted
+  - user: role:marketplace#member
+    relation: reader
+    object: resource_type:bidding_agent
+    condition:
+      name: is_not_restricted
+
+  # client_services: r on parties, rw on note/phone
+  - user: role:client_services#member
+    relation: reader
+    object: resource_type:party
+    condition:
+      name: is_not_restricted
+  - user: role:client_services#member
+    relation: writer
+    object: resource_type:note
+    condition:
+      name: is_not_restricted
+  - user: role:client_services#member
+    relation: writer
+    object: resource_type:phone
+    condition:
+      name: is_not_restricted
+
+  # ==========================================================================
+  # RESOURCE TYPE LINKS - Each object links to its type
+  # ==========================================================================
+
+  # Parties
+  - user: resource_type:party
+    relation: resource_type
+    object: party:acme-corp
+  - user: resource_type:party
+    relation: resource_type
+    object: party:tech-startup
+  - user: resource_type:party
+    relation: resource_type
+    object: party:globex-portal
+  - user: resource_type:party
+    relation: resource_type
+    object: party:confidential-client
+
+  # Notes
+  - user: resource_type:note
+    relation: resource_type
+    object: note:note-acme-001
+  - user: resource_type:note
+    relation: resource_type
+    object: note:note-globex-001
+
+  # Phones
+  - user: resource_type:phone
+    relation: resource_type
+    object: phone:phone-acme-001
+  - user: resource_type:phone
+    relation: resource_type
+    object: phone:phone-globex-001
+
+  # Bidding agents
+  - user: resource_type:bidding_agent
+    relation: resource_type
+    object: bidding_agent:ba-acme-001
+  - user: resource_type:bidding_agent
+    relation: resource_type
+    object: bidding_agent:ba-tech-001
+
+  # Field groups - public
+  - user: resource_type:party_public_fields
+    relation: resource_type
+    object: party_public_fields:acme-corp
+  - user: resource_type:party_public_fields
+    relation: resource_type
+    object: party_public_fields:tech-startup
+  - user: resource_type:party_public_fields
+    relation: resource_type
+    object: party_public_fields:globex-portal
+  - user: resource_type:party_public_fields
+    relation: resource_type
+    object: party_public_fields:confidential-client
+
+  # Field groups - standard
+  - user: resource_type:party_standard_fields
+    relation: resource_type
+    object: party_standard_fields:acme-corp
+  - user: resource_type:party_standard_fields
+    relation: resource_type
+    object: party_standard_fields:tech-startup
+  - user: resource_type:party_standard_fields
+    relation: resource_type
+    object: party_standard_fields:globex-portal
+  - user: resource_type:party_standard_fields
+    relation: resource_type
+    object: party_standard_fields:confidential-client
+
+  # Field groups - sensitive
+  - user: resource_type:party_sensitive_fields
+    relation: resource_type
+    object: party_sensitive_fields:acme-corp
+  - user: resource_type:party_sensitive_fields
+    relation: resource_type
+    object: party_sensitive_fields:tech-startup
+  - user: resource_type:party_sensitive_fields
+    relation: resource_type
+    object: party_sensitive_fields:globex-portal
+  - user: resource_type:party_sensitive_fields
+    relation: resource_type
+    object: party_sensitive_fields:confidential-client
+
+  # ==========================================================================
+  # REBAC - Customer ownership and parent relationships
+  # ==========================================================================
+
+  # Bob (external customer) owns his portal party record
+  # This gives him self-service access via the customer portal
+  - user: customer:bob-customer
     relation: owner
-    object: party:12345
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party:12345
-  - user: role:bids#assignee
-    relation: bids
-    object: party:12345
-  - user: role:marketplace#assignee
-    relation: marketplace
-    object: party:12345
-  - user: role:client_services#assignee
-    relation: client_services
-    object: party:12345
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party:12345
+    object: party:globex-portal
 
-  # Notes - belong to parties (inherit permissions from parent)
-  - user: party:12345
-    relation: party
-    object: note:note-001-party-12345
+  # Notes belong to parties
   - user: party:acme-corp
     relation: party
-    object: note:note-002-acme-corp
+    object: note:note-acme-001
+  - user: party:globex-portal
+    relation: party
+    object: note:note-globex-001
 
-  # Bidding agents - belong to parties (inherit permissions from parent)
+  # Phones belong to parties
   - user: party:acme-corp
     relation: party
-    object: bidding_agent:ba-001-acme-corp
+    object: phone:phone-acme-001
+  - user: party:globex-portal
+    relation: party
+    object: phone:phone-globex-001
 
-  # Phones - belong to parties (inherit permissions from parent)
+  # Bidding agents belong to parties
   - user: party:acme-corp
     relation: party
-    object: phone:phone-001-acme-corp
-  - user: party:12345
+    object: bidding_agent:ba-acme-001
+  - user: party:tech-startup
     relation: party
-    object: phone:phone-002-party-12345
+    object: bidding_agent:ba-tech-001
 
-  # Field permissions - ACME Corp
-  - user: party:acme-corp
-    relation: parent
-    object: party_public_fields:acme-corp-public
-  - user: party:acme-corp
-    relation: parent
-    object: party_standard_fields:acme-corp-standard
-  - user: party:acme-corp
-    relation: parent
-    object: party_sensitive_fields:acme-corp-sensitive
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party_standard_fields:acme-corp-standard
-  - user: role:business_getter#assignee
-    relation: business_getter
-    object: party_standard_fields:acme-corp-standard
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party_standard_fields:acme-corp-standard
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party_sensitive_fields:acme-corp-sensitive
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party_sensitive_fields:acme-corp-sensitive
-
-  # Field permissions - Party 12345
-  - user: party:12345
-    relation: parent
-    object: party_public_fields:12345-public
-  - user: party:12345
-    relation: parent
-    object: party_standard_fields:12345-standard
-  - user: party:12345
-    relation: parent
-    object: party_sensitive_fields:12345-sensitive
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party_standard_fields:12345-standard
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party_standard_fields:12345-standard
-  - user: role:super_admin#assignee
-    relation: super_admin
-    object: party_sensitive_fields:12345-sensitive
-  - user: role:service_read_write_all#assignee
-    relation: service_read_write_all
-    object: party_sensitive_fields:12345-sensitive
-
-  # Party aliases - belong to parties (inherit permissions from parent)
+  # Party aliases belong to parties
   - user: party:acme-corp
     relation: party
-    object: party_alias:acme-corp-alias
+    object: party_alias:alias-acme-001
 
-  # Message type inheritance - messages derive permissions from model types
-  - user: party_alias:acme-corp-alias
-    relation: derives_from
-    object: add_party_alias_request:acme-corp-alias-req
+  # Field groups belong to parties
   - user: party:acme-corp
-    relation: derives_from
-    object: get_party_request:acme-corp-req
+    relation: party
+    object: party_public_fields:acme-corp
+  - user: party:acme-corp
+    relation: party
+    object: party_standard_fields:acme-corp
+  - user: party:acme-corp
+    relation: party
+    object: party_sensitive_fields:acme-corp
+  - user: party:tech-startup
+    relation: party
+    object: party_public_fields:tech-startup
+  - user: party:tech-startup
+    relation: party
+    object: party_standard_fields:tech-startup
+  - user: party:tech-startup
+    relation: party
+    object: party_sensitive_fields:tech-startup
+  - user: party:globex-portal
+    relation: party
+    object: party_public_fields:globex-portal
+  - user: party:globex-portal
+    relation: party
+    object: party_standard_fields:globex-portal
+  - user: party:globex-portal
+    relation: party
+    object: party_sensitive_fields:globex-portal
+  - user: party:confidential-client
+    relation: party
+    object: party_public_fields:confidential-client
+  - user: party:confidential-client
+    relation: party
+    object: party_standard_fields:confidential-client
+  - user: party:confidential-client
+    relation: party
+    object: party_sensitive_fields:confidential-client
+
+  # ==========================================================================
+  # ABAC - Restricted party explicit grants
+  # ==========================================================================
+
+  # Charlie has explicit read AND write access to confidential party (bypasses is_restricted)
+  - user: user:charlie
+    relation: restricted_reader
+    object: party:confidential-client
+  - user: user:charlie
+    relation: restricted_writer
+    object: party:confidential-client
+
+  # ==========================================================================
+  # MESSAGE TYPE INHERITANCE
+  # ==========================================================================
+
+  - user: party_alias:alias-acme-001
+    relation: party_alias
+    object: add_party_alias_request:req-001
+
+  - user: party:acme-corp
+    relation: party
+    object: get_party_request:req-002
 
 tests:
-  - name: "1. RBAC - Roles grant different access levels"
+  - name: "1. Assignee - Employee assigned to specific parties"
     check:
-      # Super admin has full access
-      - user: user:charlie
+      # Alice is assignee on ACME, so she has CRUD
+      - user: user:alice
         object: party:acme-corp
+        context:
+          is_restricted: false
         assertions:
           can_read: true
           can_write: true
-      # Business getter has read-only access
+      # Alice is NOT assignee on Tech Startup, only has role-based read
       - user: user:alice
-        object: party:acme-corp
+        object: party:tech-startup
+        context:
+          is_restricted: false
         assertions:
           can_read: true
           can_write: false
-      # Bids role can read bidding agents
+      # Dana is assignee on Tech Startup, so she has CRUD
       - user: user:dana
-        object: bidding_agent:ba-001-acme-corp
+        object: party:tech-startup
+        context:
+          is_restricted: false
         assertions:
           can_read: true
           can_write: true
-
-  - name: "2. ReBAC - Relationships determine access"
-    check:
-      # Customer owns their party
-      - user: customer:12345
-        object: party:12345
-        assertions:
-          owner: true
-          can_read: true
-          can_write: true
-      # Ownership flows to child objects (notes)
-      - user: customer:12345
-        object: note:note-001-party-12345
-        assertions:
-          can_read: true
-          can_write: true
-      # Customer cannot access other parties
-      - user: customer:12345
-        object: party:acme-corp
-        assertions:
-          can_read: false
-      # Notes inherit from parent party
-      - user: user:alice
-        object: note:note-002-acme-corp
-        assertions:
-          can_read: true
-      - user: user:eve
-        object: note:note-002-acme-corp
-        assertions:
-          can_write: true
-
-  - name: "3. ABAC - Confidential parties require explicit grants"
-    check:
-      # Alice (business_getter) can read normal parties
-      - user: user:alice
-        object: party:acme-corp
-        assertions:
-          can_read: true
-      # Alice CANNOT read confidential party (no explicit grant)
-      - user: user:alice
-        object: party:confidential-client-a
-        assertions:
-          can_read: false
-      # Charlie has explicit confidential_reader grant
-      - user: user:charlie
-        object: party:confidential-client-a
-        assertions:
-          can_read: true
-          confidential_reader: true
-
-  - name: "4. Field-Level - Different roles see different fields"
-    check:
-      - user: user:alice
-        object: party_standard_fields:acme-corp-standard
-        assertions:
-          can_read: true
-      - user: user:alice
-        object: party_sensitive_fields:acme-corp-sensitive
-        assertions:
-          can_read: false
-      - user: user:charlie
-        object: party_sensitive_fields:acme-corp-sensitive
-        assertions:
-          can_read: true
-          can_write: true
-
-  - name: "5. Message Inheritance - Requests derive from models"
-    check:
-      # Alice can read party_alias (inherited from party)
-      - user: user:alice
-        object: party_alias:acme-corp-alias
-        assertions:
-          can_read: true
-          can_write: false
-      # Alice cannot write add_party_alias_request (read-only role)
-      - user: user:alice
-        object: add_party_alias_request:acme-corp-alias-req
-        assertions:
-          can_write: false
-          can_read: false
-      # Charlie can write party_alias (super_admin)
-      - user: user:charlie
-        object: party_alias:acme-corp-alias
-        assertions:
-          can_read: true
-          can_write: true
-      # Therefore charlie can submit add_party_alias_request
-      - user: user:charlie
-        object: add_party_alias_request:acme-corp-alias-req
-        assertions:
-          can_write: true
-          can_read: true
-      # Alice can read party
-      - user: user:alice
-        object: party:acme-corp
-        assertions:
-          can_read: true
-      # Therefore alice can submit get_party_request
-      - user: user:alice
-        object: get_party_request:acme-corp-req
-        assertions:
-          can_read: true
-
-  - name: "6. Phone Permissions - Client services can write"
-    check:
-      # Alice (business_getter) can read phones
-      - user: user:alice
-        object: phone:phone-001-acme-corp
-        assertions:
-          can_read: true
-          can_write: false
-      # Eve (client_services) can write phones (customer support)
-      - user: user:eve
-        object: phone:phone-001-acme-corp
-        assertions:
-          can_read: true
-          can_write: true
-      # Charlie (super_admin) can write phones
-      - user: user:charlie
-        object: phone:phone-001-acme-corp
-        assertions:
-          can_read: true
-          can_write: true
-      # Bob (customer owner) can write their own phones
-      - user: customer:12345
-        object: phone:phone-002-party-12345
-        assertions:
-          can_read: true
-          can_write: true
-
-  - name: "7. Service Account - Full system access"
-    check:
-      # Service account has read/write on all parties
-      - user: user:service-account-001
-        object: party:acme-corp
-        assertions:
-          can_read: true
-          can_write: true
-      - user: user:service-account-001
-        object: party:12345
-        assertions:
-          can_read: true
-          can_write: true
-      # Service account can read sensitive fields
-      - user: user:service-account-001
-        object: party_sensitive_fields:acme-corp-sensitive
-        assertions:
-          can_read: true
-          can_write: true
-      # Service account can write notes
-      - user: user:service-account-001
-        object: note:note-002-acme-corp
-        assertions:
-          can_read: true
-          can_write: true
-
-  - name: "8. Public Fields - Everyone can read"
-    check:
-      # Alice can read public fields
-      - user: user:alice
-        object: party_public_fields:acme-corp-public
-        assertions:
-          can_read: true
-      # Bob (customer) can read public fields of their party
-      - user: customer:12345
-        object: party_public_fields:12345-public
-        assertions:
-          can_read: true
-      # Eve can read public fields
-      - user: user:eve
-        object: party_public_fields:acme-corp-public
-        assertions:
-          can_read: true
-
-  - name: "9. Standard Fields - Business roles can read"
-    check:
-      # Alice (business_getter) can read standard fields
-      - user: user:alice
-        object: party_standard_fields:acme-corp-standard
-        assertions:
-          can_read: true
-          can_write: false
-      # Charlie (super_admin) can read/write standard fields
-      - user: user:charlie
-        object: party_standard_fields:acme-corp-standard
-        assertions:
-          can_read: true
-          can_write: true
-      # Bob (customer owner) can read/write their standard fields
-      - user: customer:12345
-        object: party_standard_fields:12345-standard
-        assertions:
-          can_read: true
-          can_write: true
-      # Eve (client_services) cannot read standard fields (not in definition)
-      - user: user:eve
-        object: party_standard_fields:acme-corp-standard
-        assertions:
-          can_read: false
-
-  - name: "10. Bidding Agent Special Access"
-    check:
-      # Dana (bids) can read/write bidding agents
+      # Dana can also write bidding_agent on her assigned party
       - user: user:dana
-        object: bidding_agent:ba-001-acme-corp
+        object: bidding_agent:ba-tech-001
+        context:
+          is_restricted: false
         assertions:
           can_read: true
           can_write: true
-      # Alice (business_getter) can read bidding agents
-      - user: user:alice
-        object: bidding_agent:ba-001-acme-corp
-        assertions:
-          can_read: true
-          can_write: false
-      # Charlie (super_admin) can write bidding agents
+
+  - name: "2. RBAC - Global role grants via resource_type"
+    check:
+      # super_admin has full access via global grant
       - user: user:charlie
-        object: bidding_agent:ba-001-acme-corp
+        object: party:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # business_getter has read-only via global grant (no assignee)
+      - user: user:alice
+        object: party:tech-startup
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: false
+      # bids can write bidding_agent via role
+      - user: user:dana
+        object: bidding_agent:ba-acme-001
+        context:
+          is_restricted: false
         assertions:
           can_read: true
           can_write: true
 
-  - name: "11. Multi-Role User - Dana has bids + marketplace"
+  - name: "3. ReBAC - Customer self-access (portal)"
     check:
-      # Dana can read via marketplace role
-      - user: user:dana
-        object: party:acme-corp
+      # Bob owns globex-portal, so he has full access
+      - user: user:bob
+        object: party:globex-portal
+        context:
+          is_restricted: false
         assertions:
           can_read: true
-      # Dana can write via bids role (to bidding agents)
-      - user: user:dana
-        object: bidding_agent:ba-001-acme-corp
+          can_write: true
+      # Bob can access his notes (inherited from party)
+      - user: user:bob
+        object: note:note-globex-001
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Bob can access his phones (inherited from party)
+      - user: user:bob
+        object: phone:phone-globex-001
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Bob cannot access other parties (no role, no assignment)
+      - user: user:bob
+        object: party:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: false
+          can_write: false
+
+  - name: "4. ABAC - Restricted parties block global grants"
+    check:
+      # Alice cannot read restricted party (global grant blocked)
+      - user: user:alice
+        object: party:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: false
+      # Charlie has explicit restricted_reader grant (bypasses condition)
+      - user: user:charlie
+        object: party:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: true
+          can_write: true
+      # Charlie can read/write confidential-client fields (inherited from party)
+      - user: user:charlie
+        object: party_public_fields:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: true
+      - user: user:charlie
+        object: party_standard_fields:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: true
+          can_write: true
+      - user: user:charlie
+        object: party_sensitive_fields:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: true
+          can_write: true
+      # Alice still blocked from confidential fields
+      - user: user:alice
+        object: party_standard_fields:confidential-client
+        context:
+          is_restricted: true
+        assertions:
+          can_read: false
+
+  - name: "5. Field-level - Sensitivity tiers"
+    check:
+      # Alice (assignee) can read AND write public fields on her party (via can_write from party)
+      - user: user:alice
+        object: party_public_fields:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Charlie (super_admin) can write public fields via resource_type
+      - user: user:charlie
+        object: party_public_fields:tech-startup
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Alice (assignee) can read AND write standard fields on her party
+      - user: user:alice
+        object: party_standard_fields:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Alice cannot read sensitive fields (only super_admin)
+      - user: user:alice
+        object: party_sensitive_fields:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: false
+      # Charlie can read/write sensitive fields
+      - user: user:charlie
+        object: party_sensitive_fields:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Bob can write his own standard fields (owner)
+      - user: user:bob
+        object: party_standard_fields:globex-portal
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+
+  - name: "6. Child objects - Type-specific grants"
+    check:
+      # Eve (client_services) can write notes
+      - user: user:eve
+        object: note:note-acme-001
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Eve can write phones
+      - user: user:eve
+        object: phone:phone-acme-001
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: true
+      # Eve cannot write parties directly (only notes/phones)
+      - user: user:eve
+        object: party:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+          can_write: false
+
+  - name: "7. Message inheritance - Requests derive from models"
+    check:
+      # Alice can read party, so can submit get_party_request
+      - user: user:alice
+        object: get_party_request:req-002
+        context:
+          is_restricted: false
+        assertions:
+          can_read: true
+      # Alice (assignee) can write party_alias, so can submit add_party_alias_request
+      - user: user:alice
+        object: add_party_alias_request:req-001
+        context:
+          is_restricted: false
         assertions:
           can_write: true
-      # Dana can read parties via both roles
+      # Charlie can write party_alias, so can submit add_party_alias_request
+      - user: user:charlie
+        object: add_party_alias_request:req-001
+        context:
+          is_restricted: false
+        assertions:
+          can_write: true
+
+  - name: "8. Negative tests - Permission boundaries"
+    check:
+      # Customers cannot access other parties
+      - user: user:bob
+        object: party:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: false
+      # Eve cannot read standard fields (client_services not granted)
+      - user: user:eve
+        object: party_standard_fields:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_read: false
+      # Dana cannot write parties she's not assigned to
       - user: user:dana
-        object: party:tech-startup-inc
+        object: party:acme-corp
+        context:
+          is_restricted: false
+        assertions:
+          can_write: false
+
+  - name: "9. Temporal access - Time-limited grants"
+    check:
+      # Frank has temp_reader on tech-startup with expiry 2026-06-01
+      # Before expiry (current_time < expiry): access granted
+      - user: user:frank
+        object: party:tech-startup
+        context:
+          is_restricted: false
+          current_time: "2026-04-15T12:00:00Z"
         assertions:
           can_read: true
-
-  - name: "12. Negative Tests - Users cannot exceed role permissions"
-    check:
-      # Alice cannot write parties (read-only role)
-      - user: user:alice
-        object: party:acme-corp
-        assertions:
           can_write: false
-      # Eve cannot write parties (client services is read-only for parties)
-      - user: user:eve
-        object: party:acme-corp
-        assertions:
-          can_write: false
-      # Bob cannot access unowned parties
-      - user: customer:12345
-        object: party:tech-startup-inc
+      # After expiry (current_time >= expiry): access denied
+      - user: user:frank
+        object: party:tech-startup
+        context:
+          is_restricted: false
+          current_time: "2026-06-15T12:00:00Z"
         assertions:
           can_read: false
           can_write: false
-      # Alice cannot access confidential parties without explicit grant
-      - user: user:alice
-        object: party:confidential-client-a
-        assertions:
-          can_read: false
-          can_write: false
-      # Eve cannot read sensitive fields
-      - user: user:eve
-        object: party_sensitive_fields:acme-corp-sensitive
+      # Frank has no access to other parties (no role, no grant)
+      - user: user:frank
+        object: party:acme-corp
+        context:
+          is_restricted: false
+          current_time: "2026-04-15T12:00:00Z"
         assertions:
           can_read: false

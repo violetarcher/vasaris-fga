@@ -31,6 +31,7 @@ export function createFgaClient(): OpenFgaClient {
   const apiUrl = process.env.FGA_API_URL || 'https://api.us1.fga.dev';
   const clientId = process.env.FGA_CLIENT_ID;
   const clientSecret = process.env.FGA_CLIENT_SECRET;
+  const modelId = process.env.FGA_MODEL_ID;
 
   if (!storeId) {
     throw new Error('FGA_STORE_ID environment variable is required');
@@ -41,15 +42,23 @@ export function createFgaClient(): OpenFgaClient {
     storeId,
   };
 
+  // Use specific model ID if provided (ensures consistency)
+  if (modelId) {
+    config.authorizationModelId = modelId;
+  }
+
   // Add credentials if available
   if (clientId && clientSecret) {
+    const apiTokenIssuer = process.env.FGA_API_TOKEN_ISSUER || 'auth.fga.dev';
+    const apiAudience = process.env.FGA_API_AUDIENCE || 'https://api.us1.fga.dev/';
+
     config.credentials = {
       method: CredentialsMethod.ClientCredentials,
       config: {
         clientId,
         clientSecret,
-        apiTokenIssuer: 'fga.us.auth0.com',
-        apiAudience: 'https://api.us1.fga.dev/',
+        apiTokenIssuer,
+        apiAudience,
       },
     };
   }
@@ -203,11 +212,18 @@ export async function writeTuples(request: TupleWriteRequest): Promise<boolean> 
     }
 
     if (request.deletes && request.deletes.length > 0) {
-      body.deletes = request.deletes.map((t) => ({
-        user: t.user,
-        relation: t.relation,
-        object: t.object,
-      }));
+      body.deletes = request.deletes.map((t) => {
+        const tuple: any = {
+          user: t.user,
+          relation: t.relation,
+          object: t.object,
+        };
+        // For conditional tuples, include condition name in delete
+        if (t.condition?.name) {
+          tuple.condition = { name: t.condition.name };
+        }
+        return tuple;
+      });
     }
 
     await client.write(body);
@@ -235,15 +251,15 @@ export const PERSONAS: Record<string, Persona> = {
     name: 'Alice (Business Getter)',
     userId: 'user:alice',
     role: ['BUSINESS_GETTER'],
-    description: 'Standard employee who can read most party data, limited write access',
+    description: 'Employee assigned to ACME Corp. Has CRUD on assigned parties, read-only on others.',
     color: '#3b82f6', // blue
   },
   bob: {
     id: 'bob',
-    name: 'Bob (Customer)',
+    name: 'Bob (Portal Customer)',
     userId: 'user:bob',
     role: ['CUSTOMER'],
-    description: 'Customer user who owns party:bob-party, self-access only',
+    description: 'External customer with portal access. Owns globex-portal party record for self-service.',
     color: '#10b981', // green
   },
   charlie: {
@@ -259,7 +275,7 @@ export const PERSONAS: Record<string, Persona> = {
     name: 'Dana (Bids + Marketplace)',
     userId: 'user:dana',
     role: ['BIDS', 'MARKETPLACE'],
-    description: 'Multi-role user with additive permissions from both roles',
+    description: 'Employee assigned to Tech Startup. Multi-role user with BIDS + MARKETPLACE permissions.',
     color: '#8b5cf6', // purple
   },
   eve: {
@@ -270,15 +286,24 @@ export const PERSONAS: Record<string, Persona> = {
     description: 'Client support representative with access to notes and phones',
     color: '#f59e0b', // amber
   },
+  frank: {
+    id: 'frank',
+    name: 'Frank (Contractor)',
+    userId: 'user:frank',
+    role: ['TEMP_ACCESS'],
+    description: 'External contractor with time-limited access to Tech Startup (expires 2026-06-01).',
+    color: '#64748b', // slate
+  },
 };
 
 /**
  * Sample parties for demo
- * FIXED: Now matches actual parties in store.fga.yaml
+ * Matches actual parties in store.fga.yaml
  */
 export const SAMPLE_PARTIES: Party[] = [
   { id: 'acme-corp', name: 'ACME Corp', type: 'Business', confidential: false },
-  { id: 'bob-party', name: "Bob's Party", type: 'Individual', confidential: false },
+  { id: 'tech-startup', name: 'Tech Startup Inc', type: 'Business', confidential: false },
+  { id: 'globex-portal', name: 'Globex Portal (Bob)', type: 'Individual', confidential: false },
   { id: 'confidential-client', name: 'Confidential Client', type: 'Business', confidential: true },
 ];
 

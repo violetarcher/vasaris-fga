@@ -1,6 +1,6 @@
-# CIS Permissions Authorization Model - OpenFGA
+# Permissions Authorization Model - OpenFGA
 
-A scalable OpenFGA authorization model demonstrating the CIS (Client Information Service) permissions system, combining RBAC, ReBAC, ABAC, and field-level permissions.
+A scalable OpenFGA authorization model demonstrating permissions system, combining RBAC, ReBAC, ABAC, and field-level permissions.
 
 ## Quick Start
 
